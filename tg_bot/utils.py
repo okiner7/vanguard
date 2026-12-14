@@ -8,7 +8,7 @@ import math
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from cardinal import Cardinal
+    from vanguard import Vanguard
     from FunPayAPI.account import Account
 
 from telebot.types import InlineKeyboardMarkup as K, InlineKeyboardButton as B
@@ -18,7 +18,7 @@ import os.path
 import json
 import time
 import unicodedata
-import Utils.cardinal_tools
+import Utils.vanguard_tools
 from locales.localizer import Localizer
 from FunPayAPI.common.utils import interlocutor_id_from_node_name, node_name_from_ids
 from tg_bot import CBT
@@ -220,7 +220,7 @@ def escape(text: str) -> str:
     return text
 
 
-def format_message_line(cardinal: Cardinal, msg, last: dict | None = None, *, force_show_author: bool = False,
+def format_message_line(vanguard: Vanguard, msg, last: dict | None = None, *, force_show_author: bool = False,
                         chat_url: bool = False, mono: bool = True, hide_watermark: bool = False,
                         show_ads: bool = True, show_image_name: bool | None = None,
                         system_message_style: str = "code") -> str:
@@ -231,7 +231,7 @@ def format_message_line(cardinal: Cardinal, msg, last: dict | None = None, *, fo
     сообщениях, полная/недавняя история чата, синхронизация с форумом) - не дублируй её, зови
     эту функцию (или format_messages() для готового списка сообщений).
 
-    :param cardinal: экземпляр Cardinal (нужен account.id, blacklist, show_image_name).
+    :param vanguard: экземпляр Vanguard (нужен account.id, blacklist, show_image_name).
     :param msg: сообщение чата (FunPayAPI.types.Message).
     :param last: {"author_id", "by_bot", "badge", "by_vertex"} предыдущего ПОКАЗАННОГО сообщения -
         нужен, чтобы схлопнуть подпись автора у подряд идущих сообщений одного и того же автора.
@@ -250,14 +250,14 @@ def format_message_line(cardinal: Cardinal, msg, last: dict | None = None, *, fo
     :param show_ads: показывать рекламные сообщения (📣) или молча пропускать их
         (возвращается пустая строка, last обновлять не нужно).
     :param show_image_name: показывать ли имя файла у отправленных изображений вместо "photo".
-        None - взять из cardinal.show_image_name (глобальная настройка).
+        None - взять из vanguard.show_image_name (глобальная настройка).
     :param system_message_style: "code" - тело системных сообщений FunPay (author_id == 0) в
         <code>, как у обычных сообщений; "bold_italic" - <b><i>...</i></b> без <code>.
 
     :return: строка "{author}{body}" (без завершающих переносов), либо пустая строка, если
         сообщение нужно молча пропустить (см. show_ads).
     """
-    account = cardinal.account
+    account = vanguard.account
     last = last or {}
 
     is_ad = msg.author_id == 500 and msg.interlocutor_id != 500
@@ -275,7 +275,7 @@ def format_message_line(cardinal: Cardinal, msg, last: dict | None = None, *, fo
         if msg.is_autoreply:
             author = f"<i><b>📦 {_('you')} ({msg.badge}):</b></i> "
         elif msg.by_bot:
-            author = f"<i><b>🤖 FPC:</b></i> "
+            author = f"<i><b>🤖 Vanguard:</b></i> "
         else:
             author = f"<i><b>🫵 {_('you')}:</b></i> "
 
@@ -288,7 +288,7 @@ def format_message_line(cardinal: Cardinal, msg, last: dict | None = None, *, fo
         author = f"<i><b>👤 {author_text}: </b></i>"
         if msg.is_autoreply:
             author = f"<i><b>🛍️ {author_text} ({msg.badge}):</b></i> "
-        elif msg.author in cardinal.blacklist:
+        elif msg.author in vanguard.blacklist:
             author = f"<i><b>🚷 {author_text}: </b></i>"
         elif msg.by_bot:
             author = f"<i><b>🐦 {author_text}: </b></i>"
@@ -304,7 +304,7 @@ def format_message_line(cardinal: Cardinal, msg, last: dict | None = None, *, fo
             text = msg.text
             hidden_wm = False
             if hide_watermark and msg.author_id == account.id and msg.by_bot:
-                watermark = cardinal.MAIN_CFG["Other"].get("watermark", "")
+                watermark = vanguard.MAIN_CFG["Other"].get("watermark", "")
                 if watermark and text.startswith(f"{watermark}\n"):
                     text = text.replace(watermark, "", 1)
                     hidden_wm = True
@@ -315,7 +315,7 @@ def format_message_line(cardinal: Cardinal, msg, last: dict | None = None, *, fo
                 body = f"<tg-spoiler>🐦</tg-spoiler>{body}"
     elif msg.image_link:
         is_own_bot_image = msg.author_id == account.id and msg.by_bot
-        show_name = cardinal.show_image_name if show_image_name is None else show_image_name
+        show_name = vanguard.show_image_name if show_image_name is None else show_image_name
         name = show_name and not is_own_bot_image and msg.image_name
         body = f"<a href=\"{msg.image_link}\">{name or _('photo')}</a>"
     else:
@@ -324,14 +324,14 @@ def format_message_line(cardinal: Cardinal, msg, last: dict | None = None, *, fo
     return f"{author}{body}"
 
 
-def format_messages(cardinal: Cardinal, messages: list, **options) -> str:
+def format_messages(vanguard: Vanguard, messages: list, **options) -> str:
     """
     Форматирует список сообщений чата в HTML для Telegram, вызывая format_message_line() для
     каждого сообщения по очереди и склеивая результат (см. её докстринг за подробностями и
     списком поддерживаемых опций - force_show_author/chat_url/mono/hide_watermark/show_ads/
     show_image_name/system_message_style).
 
-    :param cardinal: экземпляр Cardinal (нужен account.id, blacklist, show_image_name).
+    :param vanguard: экземпляр Vanguard (нужен account.id, blacklist, show_image_name).
     :param messages: список сообщений чата (FunPayAPI.types.Message), от старых к новым.
 
     :return: HTML-форматированный текст (используй с parse_mode="HTML").
@@ -339,7 +339,7 @@ def format_messages(cardinal: Cardinal, messages: list, **options) -> str:
     lines = []
     last: dict = {}
     for msg in messages:
-        line = format_message_line(cardinal, msg, last, **options)
+        line = format_message_line(vanguard, msg, last, **options)
         if not line:
             continue
         lines.append(line)
@@ -353,8 +353,8 @@ def has_brand_mark(watermark: str) -> bool:
     """
     simplified = (unicodedata.normalize("NFKD", watermark)
                   .encode("ascii", "ignore").decode("ascii").lower())
-    ascii_hits = any(kw in simplified for kw in ("cardinal", "fpc"))
-    raw_hits = any(kw in watermark.lower() for kw in ("кардинал", "🐦", "ᴄᴀʀᴅɪɴᴀʟ"))
+    ascii_hits = any(kw in simplified for kw in ("vanguard", "cardinal", "fpc"))
+    raw_hits = any(kw in watermark.lower() for kw in ("вангард", "кардинал", "🐦", "ᴄᴀʀᴅɪɴᴀʟ"))
 
     return ascii_hits or raw_hits or "ᑕᗩᖇᗪIᑎᗩᒪ" in watermark
 
@@ -440,14 +440,14 @@ def add_navigation_buttons(keyboard_obj: K, curr_offset: int,
     return keyboard_obj
 
 
-def generate_profile_text(cardinal: Cardinal) -> str:
+def generate_profile_text(vanguard: Vanguard) -> str:
     """
     Генерирует текст с информацией об аккаунте.
 
     :return: сгенерированный текст с информацией об аккаунте.
     """
-    account = cardinal.account
-    balance = cardinal.balance
+    account = vanguard.account
+    balance = vanguard.balance
 
     def line(sign: str, total: float | None, available: float | None) -> str:
         # поля, о которых нет информации (None), не выводим
@@ -481,7 +481,7 @@ def generate_lot_info_text(lot_obj: configparser.SectionProxy) -> str:
         if not os.path.exists(f"storage/products/{lot_obj.get('productsFileName')}"):
             with open(f"storage/products/{lot_obj.get('productsFileName')}", "w", encoding="utf-8"):
                 pass
-        products_amount = Utils.cardinal_tools.count_products(f"storage/products/{lot_obj.get('productsFileName')}")
+        products_amount = Utils.vanguard_tools.count_products(f"storage/products/{lot_obj.get('productsFileName')}")
         products_amount = f"<code>{products_amount}</code>"
     # locale
     message = f"""<b>{escape(lot_obj.name)}</b>\n

@@ -210,7 +210,7 @@ EDIT_PRODUCTS_FILE = "20"
 """
 Callback для открытия меню редактирования файла с товарами.
 Использование: CBT.EDIT_PRODUCTS_FILE:file_index:offset:tag
-(tag - cardinal_tools.products_file_tag(имя файла): защищает от смены файла под индексом)
+(tag - vanguard_tools.products_file_tag(имя файла): защищает от смены файла под индексом)
 
 file_index: int - числовой индекс файла с товарами.
 offset: int - смещение списка файлов с товарами.
@@ -391,20 +391,6 @@ Callback для активации режима ввода никнейма FunP
 
 
 User-state: ожидается сообщение с никнеймом FunPay пользователя для удаления его из ЧС.
-"""
-
-SHUT_DOWN = "37"
-"""
-Callback для отключения бота.
-Использование: CBT.SHUT_DOWN:stage:instance_id
-
-stage: int - текущая стадия подтверждения (0-6).
-instance_id: int - ID запуска FPC.
-"""
-
-CANCEL_SHUTTING_DOWN = "38"
-"""
-Callback для отмены отключения бота.
 """
 
 SEND_FP_MESSAGE = "to_node"

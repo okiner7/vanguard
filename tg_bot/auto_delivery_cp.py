@@ -9,13 +9,13 @@ import datetime
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from cardinal import Cardinal
+    from vanguard import Vanguard
 
 from tg_bot import utils, keyboards as kb, CBT, MENU_CFG
 from tg_bot.static_keyboards import CLEAR_STATE_BTN
 from telebot.types import InlineKeyboardMarkup as K, InlineKeyboardButton as B, Message, CallbackQuery
 
-from Utils import cardinal_tools
+from Utils import vanguard_tools
 from locales.localizer import Localizer
 
 import itertools
@@ -30,7 +30,7 @@ localizer = Localizer()
 _ = localizer.translate
 
 
-def init_auto_delivery_cp(crd: Cardinal, *args):
+def init_auto_delivery_cp(crd: Vanguard, *args):
     tg = crd.telegram
     bot = tg.bot
     filename_re = re.compile(r"[А-Яа-яЁёA-Za-z0-9_\- ]+")
@@ -61,7 +61,7 @@ def init_auto_delivery_cp(crd: Cardinal, *args):
     def get_products_file(index: int, tag: str | None,
                           message_obj: Message, reply_mode: bool = True) -> tuple[int, str] | None:
         """
-        Находит файл с товарами по индексу и метке из кнопки (см. cardinal_tools.find_products_file).
+        Находит файл с товарами по индексу и метке из кнопки (см. vanguard_tools.find_products_file).
         Если файла нет (или список файлов изменился так, что его не найти) - отправляет сообщение
         с кнопкой обновления списка файлов с товарами.
 
@@ -74,7 +74,7 @@ def init_auto_delivery_cp(crd: Cardinal, *args):
 
         :return: (актуальный индекс, имя файла) или None.
         """
-        if found := cardinal_tools.find_products_file(index, tag):
+        if found := vanguard_tools.find_products_file(index, tag):
             return found
         update_button = K().add(B(_("gl_refresh"), callback_data=f"{CBT.PRODUCTS_FILES_LIST}:0"))
         if reply_mode:
@@ -86,9 +86,9 @@ def init_auto_delivery_cp(crd: Cardinal, *args):
 
     def products_file_button(file_name: str, offset: int) -> str:
         """callback_data кнопки открытия панели файла с товарами."""
-        files = cardinal_tools.products_files()
+        files = vanguard_tools.products_files()
         index = files.index(file_name) if file_name in files else 0
-        return f"{CBT.EDIT_PRODUCTS_FILE}:{index}:{offset}:{cardinal_tools.products_file_tag(file_name)}"
+        return f"{CBT.EDIT_PRODUCTS_FILE}:{index}:{offset}:{vanguard_tools.products_file_tag(file_name)}"
 
     # Основное меню настроек автовыдачи.
     def open_ad_lots_list(c: CallbackQuery):
@@ -183,7 +183,7 @@ $product""")  # todo
 
         file_name += ".txt"
         if os.path.exists(f"storage/products/{file_name}"):
-            files = cardinal_tools.products_files()
+            files = vanguard_tools.products_files()
             file_index = files.index(file_name) if file_name in files else 0
             offset = file_index - 4 if file_index - 4 > 0 else 0
             keyboard = K() \
@@ -201,7 +201,7 @@ $product""")  # todo
             bot.reply_to(m, _("gf_creation_err", file_name), reply_markup=error_keyboard)
             return
 
-        files = cardinal_tools.products_files()
+        files = vanguard_tools.products_files()
         file_index = files.index(file_name) if file_name in files else 0
         offset = file_index - 4 if file_index - 4 > 0 else 0
         keyboard = K() \
@@ -466,7 +466,7 @@ $product""")  # todo
             return
 
         file_index, file_name = found
-        products_amount = cardinal_tools.count_products(f"storage/products/{file_name}")
+        products_amount = vanguard_tools.count_products(f"storage/products/{file_name}")
         nl = "\n"
         delivery_objs = [i for i in crd.AD_CFG.sections() if crd.AD_CFG[i].get("productsFileName") == file_name]
 
@@ -508,7 +508,7 @@ $product""")  # todo
                                                               state["previous_page"])
         tg.clear_state(m.chat.id, m.from_user.id, True)
 
-        files = cardinal_tools.products_files()
+        files = vanguard_tools.products_files()
         if file_name not in files:
 
             if prev_page == 0:
@@ -521,7 +521,7 @@ $product""")  # todo
             return
 
         file_index = files.index(file_name)
-        tag = cardinal_tools.products_file_tag(file_name)
+        tag = vanguard_tools.products_file_tag(file_name)
         products = list(itertools.filterfalse(lambda el: not el, m.text.strip().split("\n")))
 
         if prev_page == 0:
@@ -538,7 +538,7 @@ $product""")  # todo
         products_text = "\n".join(products)
 
         try:
-            with cardinal_tools.get_products_file_lock(f"storage/products/{file_name}"):
+            with vanguard_tools.get_products_file_lock(f"storage/products/{file_name}"):
                 with open(f"storage/products/{file_name}", "a", encoding="utf-8") as f:
                     f.write("\n")
                     f.write(products_text)
@@ -562,7 +562,7 @@ $product""")  # todo
             bot.answer_callback_query(c.id)
             return
         file_index, file_name = found
-        with cardinal_tools.get_products_file_lock(f"storage/products/{file_name}"):
+        with vanguard_tools.get_products_file_lock(f"storage/products/{file_name}"):
             with open(f"storage/products/{file_name}", "r", encoding="utf-8") as f:
                 data = f.read().strip()
                 if not data:
@@ -610,7 +610,7 @@ $product""")  # todo
             return
 
         try:
-            with cardinal_tools.get_products_file_lock(f"storage/products/{file_name}"):
+            with vanguard_tools.get_products_file_lock(f"storage/products/{file_name}"):
                 os.remove(f"storage/products/{file_name}")
 
             logger.info(_("log_gf_deleted", c.from_user.username, c.from_user.id, file_name))

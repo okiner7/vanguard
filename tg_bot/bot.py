@@ -13,10 +13,9 @@ from FunPayAPI.common.enums import OrderStatuses
 from tg_bot.utils import NotificationTypes
 
 if TYPE_CHECKING:
-    from cardinal import Cardinal
+    from vanguard import Vanguard
 
 import os
-import sys
 import time
 import random
 import string
@@ -28,7 +27,7 @@ import logging
 from telebot.types import InlineKeyboardMarkup as K, InlineKeyboardButton as B, Message, CallbackQuery, BotCommand, \
     InputFile
 from tg_bot import utils, static_keyboards as skb, keyboards as kb, CBT
-from Utils import cardinal_tools, updater
+from Utils import vanguard_tools, updater
 from locales.localizer import Localizer
 
 logger = logging.getLogger("TGBot")
@@ -38,12 +37,21 @@ telebot.apihelper.ENABLE_MIDDLEWARE = True
 
 
 class TGBot:
-    def __init__(self, cardinal: Cardinal):
-        self.cardinal = cardinal
-        if cardinal.MAIN_CFG["Telegram"]["proxy"]:
-            telebot.apihelper.proxy = {"https": cardinal.MAIN_CFG["Telegram"]["proxy"],
-                                       "http": cardinal.MAIN_CFG["Telegram"]["proxy"]}
-        self.bot = telebot.TeleBot(self.cardinal.MAIN_CFG["Telegram"]["token"], parse_mode="HTML",
+    @property
+    def cardinal(self) -> Vanguard:
+        """Прежнее имя атрибута для существующих плагинов."""
+        return self.vanguard
+
+    @cardinal.setter
+    def cardinal(self, value: Vanguard) -> None:
+        self.vanguard = value
+
+    def __init__(self, vanguard: Vanguard):
+        self.vanguard = vanguard
+        if vanguard.MAIN_CFG["Telegram"]["proxy"]:
+            telebot.apihelper.proxy = {"https": vanguard.MAIN_CFG["Telegram"]["proxy"],
+                                       "http": vanguard.MAIN_CFG["Telegram"]["proxy"]}
+        self.bot = telebot.TeleBot(self.vanguard.MAIN_CFG["Telegram"]["token"], parse_mode="HTML",
                                    allow_sending_without_reply=True, num_threads=5)
 
         self.file_handlers = {}  # хэндлеры, привязанные к получению файла.
@@ -294,8 +302,8 @@ class TGBot:
         lang = m.from_user.language_code
         if m.chat.type != "private" or (self.attempts.get(m.from_user.id, 0) >= 5) or m.text is None:
             return
-        if not self.cardinal.block_tg_login and \
-                cardinal_tools.check_password(m.text, self.cardinal.MAIN_CFG["Telegram"]["secretKeyHash"]):
+        if not self.vanguard.block_tg_login and \
+                vanguard_tools.check_password(m.text, self.vanguard.MAIN_CFG["Telegram"]["secretKeyHash"]):
             self.send_notification(text=_("access_granted_notification", m.from_user.username, m.from_user.id),
                                    notification_type=NotificationTypes.critical, pin=True)
             self.authorized_users[m.from_user.id] = {}
@@ -323,7 +331,7 @@ class TGBot:
                          c.message.chat.id))
         self.attempts[c.from_user.id] = self.attempts.get(c.from_user.id, 0) + 1
         if self.attempts[c.from_user.id] <= 5:
-            self.bot.answer_callback_query(c.id, _("adv_fpc", language=c.from_user.language_code), show_alert=True)
+            self.bot.answer_callback_query(c.id, _("adv_vanguard", language=c.from_user.language_code), show_alert=True)
         return
 
     # Команды
@@ -337,7 +345,7 @@ class TGBot:
         """
         Отправляет статистику аккаунта.
         """
-        self.bot.send_message(m.chat.id, utils.generate_profile_text(self.cardinal),
+        self.bot.send_message(m.chat.id, utils.generate_profile_text(self.vanguard),
                               reply_markup=skb.REFRESH_BTN())
 
     def act_change_cookie(self, m: Message):
@@ -358,8 +366,8 @@ class TGBot:
             return
         self.bot.delete_message(m.chat.id, m.id)
         # прокси - тот же, через который сейчас работает аккаунт (мог смениться в ПУ после запуска)
-        new_account = Account(golden_key, self.cardinal.account.user_agent, proxy=self.cardinal.account.proxy,
-                              locale=self.cardinal.account.locale, client_name=self.cardinal.account.client_name)
+        new_account = Account(golden_key, self.vanguard.account.user_agent, proxy=self.vanguard.account.proxy,
+                              locale=self.vanguard.account.locale, client_name=self.vanguard.account.client_name)
         try:
             new_account.get(load_catalog=False)  # для проверки ключа каталог не нужен
         except:
@@ -369,43 +377,43 @@ class TGBot:
             return
 
         one_acc = False
-        if new_account.id == self.cardinal.account.id or self.cardinal.account.id is None:
+        if new_account.id == self.vanguard.account.id or self.vanguard.account.id is None:
             one_acc = True
-            self.cardinal.account.golden_key = golden_key
+            self.vanguard.account.golden_key = golden_key
             try:
-                self.cardinal.account.get()
+                self.vanguard.account.get()
             except:
                 logger.warning("Произошла ошибка")  # locale
                 logger.debug("TRACEBACK", exc_info=True)
                 self.bot.send_message(m.chat.id, _("cookie_error"))
                 return
-            self.cardinal.on_golden_key_changed()
+            self.vanguard.on_golden_key_changed()
             accs = f" (<a href='https://funpay.com/users/{new_account.id}/'>{new_account.username}</a>)"
         else:
-            accs = f" (<a href='https://funpay.com/users/{self.cardinal.account.id}/'>" \
-                   f"{self.cardinal.account.username}</a> ➔ <a href='https://funpay.com/users/{new_account.id}/'>" \
+            accs = f" (<a href='https://funpay.com/users/{self.vanguard.account.id}/'>" \
+                   f"{self.vanguard.account.username}</a> ➔ <a href='https://funpay.com/users/{new_account.id}/'>" \
                    f"{new_account.username}</a>)"
 
-        self.cardinal.MAIN_CFG.set("FunPay", "golden_key", golden_key)
-        self.cardinal.save_config(self.cardinal.MAIN_CFG, "configs/_main.cfg")
+        self.vanguard.MAIN_CFG.set("FunPay", "golden_key", golden_key)
+        self.vanguard.save_config(self.vanguard.MAIN_CFG, "configs/_main.cfg")
         self.bot.send_message(m.chat.id, f'{_("cookie_changed", accs)}{_("cookie_changed2") if not one_acc else ""}',
                               disable_web_page_preview=True)
 
     def update_profile(self, c: CallbackQuery):
         new_msg = self.bot.send_message(c.message.chat.id, _("updating_profile"))
         try:
-            self.cardinal.account.get()
-            balance = self.cardinal.account.balance  # общий баланс и баланс сделок (api)
+            self.vanguard.account.get()
+            balance = self.vanguard.account.balance  # общий баланс и баланс сделок (api)
             try:
                 # доступный к выводу баланс есть только на странице лота - дописываем его в баланс из api
-                lot_balance = self.cardinal.get_balance()
+                lot_balance = self.vanguard.get_balance()
                 balance.available_rub = lot_balance.available_rub
                 balance.available_usd = lot_balance.available_usd
                 balance.available_eur = lot_balance.available_eur
             except:
                 logger.warning("Не удалось получить доступный к выводу баланс со страницы лота.")  # locale
                 logger.debug("TRACEBACK", exc_info=True)
-            self.cardinal.balance = balance
+            self.vanguard.balance = balance
         except:
             self.bot.edit_message_text(_("profile_updating_error"), new_msg.chat.id, new_msg.id)
             logger.debug("TRACEBACK", exc_info=True)
@@ -413,7 +421,7 @@ class TGBot:
             return
 
         self.bot.delete_message(new_msg.chat.id, new_msg.id)
-        self.bot.edit_message_text(utils.generate_profile_text(self.cardinal), c.message.chat.id,
+        self.bot.edit_message_text(utils.generate_profile_text(self.vanguard), c.message.chat.id,
                                    c.message.id, reply_markup=skb.REFRESH_BTN())
 
     def act_manual_delivery_test(self, m: Message):
@@ -430,7 +438,7 @@ class TGBot:
         self.clear_state(m.chat.id, m.from_user.id, True)
         lot_name = m.text.strip()
         key = "".join(random.sample(string.ascii_letters + string.digits, 50))
-        self.cardinal.delivery_tests[key] = lot_name
+        self.vanguard.delivery_tests[key] = lot_name
 
         logger.info(_("log_new_ad_key", m.from_user.username, m.from_user.id, lot_name, key))
         self.bot.send_message(m.chat.id, _("test_ad_key_created", utils.escape(lot_name), key))
@@ -449,12 +457,12 @@ class TGBot:
         self.clear_state(m.chat.id, m.from_user.id, True)
         nickname = m.text.strip()
 
-        if nickname in self.cardinal.blacklist:
+        if nickname in self.vanguard.blacklist:
             self.bot.send_message(m.chat.id, _("already_blacklisted", nickname))
             return
 
-        self.cardinal.blacklist.append(nickname)
-        cardinal_tools.cache_blacklist(self.cardinal.blacklist)
+        self.vanguard.blacklist.append(nickname)
+        vanguard_tools.cache_blacklist(self.vanguard.blacklist)
         logger.info(_("log_user_blacklisted", m.from_user.username, m.from_user.id, nickname))
         self.bot.send_message(m.chat.id, _("user_blacklisted", nickname))
 
@@ -471,11 +479,11 @@ class TGBot:
         """
         self.clear_state(m.chat.id, m.from_user.id, True)
         nickname = m.text.strip()
-        if nickname not in self.cardinal.blacklist:
+        if nickname not in self.vanguard.blacklist:
             self.bot.send_message(m.chat.id, _("not_blacklisted", nickname))
             return
-        self.cardinal.blacklist.remove(nickname)
-        cardinal_tools.cache_blacklist(self.cardinal.blacklist)
+        self.vanguard.blacklist.remove(nickname)
+        vanguard_tools.cache_blacklist(self.vanguard.blacklist)
         logger.info(_("log_user_unbanned", m.from_user.username, m.from_user.id, nickname))
         self.bot.send_message(m.chat.id, _("user_unbanned", nickname))
 
@@ -483,17 +491,17 @@ class TGBot:
         """
         Отправляет ЧС.
         """
-        if not self.cardinal.blacklist:
+        if not self.vanguard.blacklist:
             self.bot.send_message(m.chat.id, _("blacklist_empty"))
             return
-        blacklist = ", ".join(f"<code>{i}</code>" for i in sorted(self.cardinal.blacklist, key=lambda x: x.lower()))
+        blacklist = ", ".join(f"<code>{i}</code>" for i in sorted(self.vanguard.blacklist, key=lambda x: x.lower()))
         self.bot.send_message(m.chat.id, blacklist)
 
     def act_edit_watermark(self, m: Message):
         """
         Активирует режим ввода вотемарки сообщений.
         """
-        watermark = self.cardinal.MAIN_CFG["Other"]["watermark"]
+        watermark = self.vanguard.MAIN_CFG["Other"]["watermark"]
         watermark = f"\n<code>{utils.escape(watermark)}</code>" if watermark else ""
         result = self.bot.send_message(m.chat.id, _("act_edit_watermark").format(watermark),
                                        reply_markup=skb.CLEAR_STATE_BTN())
@@ -509,8 +517,8 @@ class TGBot:
         preview = f"<a href=\"https://sfunpay.com/s/chat/zb/wl/zbwl4vwc8cc1wsftqnx5.jpg\">⁢</a>" if not \
             utils.has_brand_mark(watermark) else \
             f"<a href=\"https://sfunpay.com/s/chat/kd/8i/kd8isyquw660kcueck3g.jpg\">⁢</a>"
-        self.cardinal.MAIN_CFG["Other"]["watermark"] = watermark
-        self.cardinal.save_config(self.cardinal.MAIN_CFG, "configs/_main.cfg")
+        self.vanguard.MAIN_CFG["Other"]["watermark"] = watermark
+        self.vanguard.save_config(self.vanguard.MAIN_CFG, "configs/_main.cfg")
         if watermark:
             logger.info(_("log_watermark_changed", m.from_user.username, m.from_user.id, watermark))
             self.bot.reply_to(m, preview + _("watermark_changed", watermark))
@@ -529,7 +537,7 @@ class TGBot:
             try:
                 with open("logs/log.log", "r", encoding="utf-8") as f:
                     self.bot.send_document(m.chat.id, f,
-                                           caption=f'{_("gs_old_msg_mode").replace("{} ", "") if self.cardinal.old_mode_enabled else ""}')
+                                           caption=f'{_("gs_old_msg_mode").replace("{} ", "") if self.vanguard.old_mode_enabled else ""}')
                     f.seek(0)
                     file_content = f.read()
                     if "TRACEBACK" in file_content:
@@ -568,10 +576,10 @@ class TGBot:
         """
         Отправляет информацию о текущей версии бота.
         """
-        self.bot.send_message(m.chat.id, _("about", self.cardinal.VERSION))
+        self.bot.send_message(m.chat.id, _("about", self.vanguard.VERSION))
 
     def check_updates(self, m: Message):
-        curr_tag = f"v{self.cardinal.VERSION}"
+        curr_tag = f"v{self.vanguard.VERSION}"
         releases = updater.get_new_releases(curr_tag)
         if isinstance(releases, int):
             errors = {
@@ -612,41 +620,14 @@ class TGBot:
         return True
 
     def update(self, m: Message):
-        curr_tag = f"v{self.cardinal.VERSION}"
-        releases = updater.get_new_releases(curr_tag)
-        if isinstance(releases, int):
-            errors = {
-                1: ["update_no_tags", ()],
-                2: ["update_lasted", (curr_tag,)],
-                3: ["update_get_error", ()],
-            }
-            self.bot.send_message(m.chat.id, _(errors[releases][0], *errors[releases][1]))
-            return
-
-        if not self.create_backup(m):
-            return
-        release = releases[-1]
-        if updater.download_zip(release.sources_link) \
-                or (release_folder := updater.extract_update_archive()) == 1:
-            self.bot.send_message(m.chat.id, _("update_download_error"))
-            return
-        self.bot.send_message(m.chat.id, _("update_downloaded").format(release.name, str(len(releases) - 1)))
-
-        if updater.install_release(release_folder):
-            self.bot.send_message(m.chat.id, _("update_install_error"))
-            return
-
-        if getattr(sys, 'frozen', False):
-            self.bot.send_message(m.chat.id, _("update_done_exe"))
-        else:
-            self.bot.send_message(m.chat.id, _("update_done"))
+        self.bot.send_message(m.chat.id, _("update_update"))
 
     def send_system_info(self, m: Message):
         """
         Отправляет информацию о нагрузке на систему.
         """
         current_time = int(time.time())
-        uptime = current_time - self.cardinal.start_time
+        uptime = current_time - self.vanguard.start_time
 
         ram = psutil.virtual_memory()
         cpu_usage = "\n".join(
@@ -654,50 +635,17 @@ class TGBot:
         self.bot.send_message(m.chat.id, _("sys_info", cpu_usage, psutil.Process().cpu_percent(),
                                            ram.total // 1048576, ram.used // 1048576, ram.free // 1048576,
                                            psutil.Process().memory_info().rss // 1048576,
-                                           cardinal_tools.time_to_str(uptime), m.chat.id))
+                                           vanguard_tools.time_to_str(uptime), m.chat.id))
 
-    def restart_cardinal(self, m: Message):
+    def restart_vanguard(self, m: Message):
         """
-        Перезапускает кардинал.
+        Перезапускает Vanguard.
         """
         self.bot.send_message(m.chat.id, _("restarting"))
-        cardinal_tools.restart_program()
+        vanguard_tools.restart_program()
 
-    def ask_power_off(self, m: Message):
-        """
-        Просит подтверждение на отключение FPC.
-        """
-        self.bot.send_message(m.chat.id, _("power_off_0"), reply_markup=kb.power_off(self.cardinal.instance_id, 0))
-
-    def cancel_power_off(self, c: CallbackQuery):
-        """
-        Отменяет выключение (удаляет клавиатуру с кнопками подтверждения).
-        """
-        self.bot.edit_message_text(_("power_off_cancelled"), c.message.chat.id, c.message.id)
-        self.bot.answer_callback_query(c.id)
-
-    def power_off(self, c: CallbackQuery):
-        """
-        Отключает FPC.
-        """
-        split = c.data.split(":")
-        state = int(split[1])
-        instance_id = int(split[2])
-
-        if instance_id != self.cardinal.instance_id:
-            self.bot.edit_message_text(_("power_off_error"), c.message.chat.id, c.message.id)
-            self.bot.answer_callback_query(c.id)
-            return
-
-        if state == 6:
-            self.bot.edit_message_text(_("power_off_6"), c.message.chat.id, c.message.id)
-            self.bot.answer_callback_query(c.id)
-            cardinal_tools.shut_down()
-            return
-
-        self.bot.edit_message_text(_(f"power_off_{state}"), c.message.chat.id, c.message.id,
-                                   reply_markup=kb.power_off(instance_id, state))
-        self.bot.answer_callback_query(c.id)
+    def power_off(self, m: Message):
+        self.bot.send_message(m.chat.id, _("power_off_docker"))
 
     # Чат FunPay
     def act_send_funpay_message(self, c: CallbackQuery):
@@ -723,16 +671,16 @@ class TGBot:
         node_id, username = data["node_id"], data["username"]
         self.clear_state(message.chat.id, message.from_user.id, True)
         response_text = message.text.strip()
-        chat = utils.resolve_chat_ref(self.cardinal.account, node_id)  # для отправки и ссылки на чат
-        result = self.cardinal.send_message(chat, response_text, username, watermark=False)
+        chat = utils.resolve_chat_ref(self.vanguard.account, node_id)  # для отправки и ссылки на чат
+        result = self.vanguard.send_message(chat, response_text, username, watermark=False)
         if result:
             self.bot.reply_to(message, _("msg_sent", chat, username),
                               reply_markup=kb.reply(node_id, username, again=True, extend=True,
-                                                    account=self.cardinal.account))
+                                                    account=self.vanguard.account))
         else:
             self.bot.reply_to(message, _("msg_sending_error", chat, username),
                               reply_markup=kb.reply(node_id, username, again=True, extend=True,
-                                                    account=self.cardinal.account))
+                                                    account=self.vanguard.account))
 
     def act_upload_image(self, m: Message):
         """
@@ -759,9 +707,9 @@ class TGBot:
 
     def edit_greetings_text(self, m: Message):
         self.clear_state(m.chat.id, m.from_user.id, True)
-        self.cardinal.MAIN_CFG["Greetings"]["greetingsText"] = m.text
+        self.vanguard.MAIN_CFG["Greetings"]["greetingsText"] = m.text
         logger.info(_("log_greeting_changed", m.from_user.username, m.from_user.id, m.text))
-        self.cardinal.save_config(self.cardinal.MAIN_CFG, "configs/_main.cfg")
+        self.vanguard.save_config(self.vanguard.MAIN_CFG, "configs/_main.cfg")
         keyboard = K() \
             .row(B(_("gl_back"), callback_data=f"{CBT.CATEGORY}:gr"),
                  B(_("gl_edit"), callback_data=CBT.EDIT_GREETINGS_TEXT))
@@ -780,9 +728,9 @@ class TGBot:
         except:
             self.bot.reply_to(m, _("gl_error_try_again"))
             return
-        self.cardinal.MAIN_CFG["Greetings"]["greetingsCooldown"] = str(cooldown)
+        self.vanguard.MAIN_CFG["Greetings"]["greetingsCooldown"] = str(cooldown)
         logger.info(_("log_greeting_cooldown_changed", m.from_user.username, m.from_user.id, m.text))
-        self.cardinal.save_config(self.cardinal.MAIN_CFG, "configs/_main.cfg")
+        self.vanguard.save_config(self.vanguard.MAIN_CFG, "configs/_main.cfg")
         keyboard = K() \
             .row(B(_("gl_back"), callback_data=f"{CBT.CATEGORY}:gr"),
                  B(_("gl_edit"), callback_data=CBT.EDIT_GREETINGS_COOLDOWN))
@@ -799,9 +747,9 @@ class TGBot:
 
     def edit_order_confirm_reply_text(self, m: Message):
         self.clear_state(m.chat.id, m.from_user.id, True)
-        self.cardinal.MAIN_CFG["OrderConfirm"]["replyText"] = m.text
+        self.vanguard.MAIN_CFG["OrderConfirm"]["replyText"] = m.text
         logger.info(_("log_order_confirm_changed", m.from_user.username, m.from_user.id, m.text))
-        self.cardinal.save_config(self.cardinal.MAIN_CFG, "configs/_main.cfg")
+        self.vanguard.save_config(self.vanguard.MAIN_CFG, "configs/_main.cfg")
         keyboard = K() \
             .row(B(_("gl_back"), callback_data=f"{CBT.CATEGORY}:oc"),
                  B(_("gl_edit"), callback_data=CBT.EDIT_ORDER_CONFIRM_REPLY_TEXT))
@@ -820,9 +768,9 @@ class TGBot:
     def edit_review_reply_text(self, m: Message):
         stars = self.get_state(m.chat.id, m.from_user.id)["data"]["stars"]
         self.clear_state(m.chat.id, m.from_user.id, True)
-        self.cardinal.MAIN_CFG["ReviewReply"][f"star{stars}ReplyText"] = m.text
+        self.vanguard.MAIN_CFG["ReviewReply"][f"star{stars}ReplyText"] = m.text
         logger.info(_("log_review_reply_changed", m.from_user.username, m.from_user.id, stars, m.text))
-        self.cardinal.save_config(self.cardinal.MAIN_CFG, "configs/_main.cfg")
+        self.vanguard.save_config(self.vanguard.MAIN_CFG, "configs/_main.cfg")
         keyboard = K() \
             .row(B(_("gl_back"), callback_data=f"{CBT.CATEGORY}:rr"),
                  B(_("gl_edit"), callback_data=f"{CBT.EDIT_REVIEW_REPLY_TEXT}:{stars}"))
@@ -837,14 +785,14 @@ class TGBot:
         extend = True if len(split) > 4 and int(split[4]) else False
         self.bot.edit_message_reply_markup(c.message.chat.id, c.message.id,
                                            reply_markup=kb.reply(node_id, username, bool(again), extend,
-                                                                 account=self.cardinal.account))
+                                                                 account=self.vanguard.account))
 
     def extend_new_message_notification(self, c: CallbackQuery):
         """
         "Расширяет" уведомление о новом сообщении.
         """
         chat_id, username = c.data.split(":")[1:]
-        account = self.cardinal.account
+        account = self.vanguard.account
         try:
             # история и "покупатель смотрит" - через runner/, без загрузки HTML-страницы чата
             node = utils.resolve_chat_ref(account, chat_id)
@@ -863,7 +811,7 @@ class TGBot:
         if viewing and viewing.link:
             text += f"<b><i>{_('viewing')}:</i></b>\n<a href=\"{viewing.link}\">{utils.escape(viewing.text or '')}</a>\n\n"
 
-        text += utils.format_messages(self.cardinal, messages[-10:])
+        text += utils.format_messages(self.vanguard, messages[-10:])
 
         self.bot.edit_message_text(text, c.message.chat.id, c.message.id,
                                    reply_markup=kb.reply(chat_id, username, False, False, account=account))
@@ -900,7 +848,7 @@ class TGBot:
         attempt = 0
         while True:
             try:
-                self.cardinal.account.refund(order_id)
+                self.vanguard.account.refund(order_id)
                 refunded = True
                 break
             except Exception as e:
@@ -908,7 +856,7 @@ class TGBot:
                 if attempt and isinstance(e, fp_exceptions.RefundError):
                     # прошлая попытка завершилась сбоем, но могла пройти - тогда FunPay откажет в повторном возврате
                     try:
-                        refunded = self.cardinal.account.get_order(order_id).status == OrderStatuses.REFUNDED
+                        refunded = self.vanguard.account.get_order(order_id).status == OrderStatuses.REFUNDED
                     except:
                         logger.debug("TRACEBACK", exc_info=True)
                     if refunded:
@@ -969,15 +917,15 @@ class TGBot:
 
     def switch_param(self, c: CallbackQuery):
         """
-        Переключает переключаемые настройки FPC.
+        Переключает переключаемые настройки Vanguard.
         """
         split = c.data.split(":")
         section, option = split[1], split[2]
         if section == "FunPay" and option == "oldMsgGetMode":
-            self.cardinal.switch_msg_get_mode()
+            self.vanguard.switch_msg_get_mode()
         else:
-            self.cardinal.MAIN_CFG[section][option] = str(int(not int(self.cardinal.MAIN_CFG[section][option])))
-            self.cardinal.save_config(self.cardinal.MAIN_CFG, "configs/_main.cfg")
+            self.vanguard.MAIN_CFG[section][option] = str(int(not int(self.vanguard.MAIN_CFG[section][option])))
+            self.vanguard.save_config(self.vanguard.MAIN_CFG, "configs/_main.cfg")
 
         sections = {
             "FunPay": kb.main_settings,
@@ -989,12 +937,12 @@ class TGBot:
         }
         if section == "Telegram":
             self.bot.edit_message_reply_markup(c.message.chat.id, c.message.id,
-                                               reply_markup=kb.authorized_users(self.cardinal, offset=int(split[3])))
+                                               reply_markup=kb.authorized_users(self.vanguard, offset=int(split[3])))
         else:
             self.bot.edit_message_reply_markup(c.message.chat.id, c.message.id,
-                                               reply_markup=sections[section](self.cardinal))
+                                               reply_markup=sections[section](self.vanguard))
         logger.info(_("log_param_changed", c.from_user.username, c.from_user.id, option, section,
-                      self.cardinal.MAIN_CFG[section][option]))
+                      self.vanguard.MAIN_CFG[section][option]))
         self.bot.answer_callback_query(c.id)
 
     def switch_chat_notification(self, c: CallbackQuery):
@@ -1008,7 +956,7 @@ class TGBot:
                                                                       utils.NotificationTypes.ad] \
             else kb.notifications_settings
         self.bot.edit_message_reply_markup(c.message.chat.id, c.message.id,
-                                           reply_markup=keyboard(self.cardinal, c.message.chat.id))
+                                           reply_markup=keyboard(self.vanguard, c.message.chat.id))
         self.bot.answer_callback_query(c.id)
 
     def open_settings_section(self, c: CallbackQuery):
@@ -1018,18 +966,18 @@ class TGBot:
         #
         section = c.data.split(":")[1]
         sections = {
-            "lang": (_("desc_lang"), kb.language_settings, [self.cardinal]),
-            "main": (_("desc_gs"), kb.main_settings, [self.cardinal]),
-            "tg": (_("desc_ns", c.message.chat.id), kb.notifications_settings, [self.cardinal, c.message.chat.id]),
-            "bl": (_("desc_bl"), kb.blacklist_settings, [self.cardinal]),
+            "lang": (_("desc_lang"), kb.language_settings, [self.vanguard]),
+            "main": (_("desc_gs"), kb.main_settings, [self.vanguard]),
+            "tg": (_("desc_ns", c.message.chat.id), kb.notifications_settings, [self.vanguard, c.message.chat.id]),
+            "bl": (_("desc_bl"), kb.blacklist_settings, [self.vanguard]),
             "ar": (_("desc_ar"), skb.AR_SETTINGS, []),
             "ad": (_("desc_ad"), skb.AD_SETTINGS, []),
-            "mv": (_("desc_mv"), kb.new_message_view_settings, [self.cardinal]),
-            "rr": (_("desc_or"), kb.review_reply_settings, [self.cardinal]),
-            "gr": (_("desc_gr", utils.escape(self.cardinal.MAIN_CFG['Greetings']['greetingsText'])),
-                   kb.greeting_settings, [self.cardinal]),
-            "oc": (_("desc_oc", utils.escape(self.cardinal.MAIN_CFG['OrderConfirm']['replyText'])),
-                   kb.order_confirm_reply_settings, [self.cardinal])
+            "mv": (_("desc_mv"), kb.new_message_view_settings, [self.vanguard]),
+            "rr": (_("desc_or"), kb.review_reply_settings, [self.vanguard]),
+            "gr": (_("desc_gr", utils.escape(self.vanguard.MAIN_CFG['Greetings']['greetingsText'])),
+                   kb.greeting_settings, [self.vanguard]),
+            "oc": (_("desc_oc", utils.escape(self.vanguard.MAIN_CFG['OrderConfirm']['replyText'])),
+                   kb.order_confirm_reply_settings, [self.vanguard])
         }
 
         curr = sections[section]
@@ -1055,11 +1003,11 @@ class TGBot:
         """
         Отправляет сообщение с клавиатурой управления уведомлениями о новых объявлениях.
         """
-        self.bot.send_message(m.chat.id, _("desc_an"), reply_markup=kb.announcements_settings(self.cardinal, m.chat.id))
+        self.bot.send_message(m.chat.id, _("desc_an"), reply_markup=kb.announcements_settings(self.vanguard, m.chat.id))
 
     def send_review_reply_text(self, c: CallbackQuery):
         stars = int(c.data.split(":")[1])
-        text = self.cardinal.MAIN_CFG["ReviewReply"][f"star{stars}ReplyText"]
+        text = self.vanguard.MAIN_CFG["ReviewReply"][f"star{stars}ReplyText"]
         keyboard = K() \
             .row(B(_("gl_back"), callback_data=f"{CBT.CATEGORY}:rr"),
                  B(_("gl_edit"), callback_data=f"{CBT.EDIT_REVIEW_REPLY_TEXT}:{stars}"))
@@ -1067,7 +1015,7 @@ class TGBot:
             self.bot.send_message(c.message.chat.id, _("review_reply_empty", "⭐" * stars), reply_markup=keyboard)
         else:
             self.bot.send_message(c.message.chat.id, _("review_reply_text", "⭐" * stars,
-                                                       self.cardinal.MAIN_CFG['ReviewReply'][f'star{stars}ReplyText']),
+                                                       self.vanguard.MAIN_CFG['ReviewReply'][f'star{stars}ReplyText']),
                                   reply_markup=keyboard)
         self.bot.answer_callback_query(c.id)
 
@@ -1081,8 +1029,8 @@ class TGBot:
     def switch_lang(self, c: CallbackQuery):
         lang = c.data.split(":")[1]
         Localizer(lang)
-        self.cardinal.MAIN_CFG["Other"]["language"] = lang
-        self.cardinal.save_config(self.cardinal.MAIN_CFG, "configs/_main.cfg")
+        self.vanguard.MAIN_CFG["Other"]["language"] = lang
+        self.vanguard.save_config(self.vanguard.MAIN_CFG, "configs/_main.cfg")
         if localizer.current_language == "en":
             self.bot.answer_callback_query(c.id, "The translation may be incomplete and contain errors.\n\n"
                                                  "If you find errors in the translation, let @sidor0912 know.\n\n"
@@ -1147,8 +1095,8 @@ class TGBot:
         self.msg_handler(self.get_backup, commands=["get_backup"])
         self.msg_handler(self.create_backup, commands=["create_backup"])
         self.msg_handler(self.send_system_info, commands=["sys"])
-        self.msg_handler(self.restart_cardinal, commands=["restart"])
-        self.msg_handler(self.ask_power_off, commands=["power_off"])
+        self.msg_handler(self.restart_vanguard, commands=["restart"])
+        self.msg_handler(self.power_off, commands=["power_off"])
         self.msg_handler(self.send_announcements_kb, commands=["announcements"])
         self.cbq_handler(self.send_review_reply_text, lambda c: c.data.startswith(f"{CBT.SEND_REVIEW_REPLY_TEXT}:"))
 
@@ -1166,8 +1114,6 @@ class TGBot:
         self.cbq_handler(self.open_settings_section, lambda c: c.data.startswith(f"{CBT.CATEGORY}:"))
         self.cbq_handler(self.switch_param, lambda c: c.data.startswith(f"{CBT.SWITCH}:"))
         self.cbq_handler(self.switch_chat_notification, lambda c: c.data.startswith(f"{CBT.SWITCH_TG_NOTIFICATIONS}:"))
-        self.cbq_handler(self.power_off, lambda c: c.data.startswith(f"{CBT.SHUT_DOWN}:"))
-        self.cbq_handler(self.cancel_power_off, lambda c: c.data == CBT.CANCEL_SHUTTING_DOWN)
         self.cbq_handler(self.cancel_action, lambda c: c.data == CBT.CLEAR_STATE)
         self.cbq_handler(self.send_old_mode_help_text, lambda c: c.data == CBT.OLD_MOD_HELP)
         self.cbq_handler(self.empty_callback, lambda c: c.data == CBT.EMPTY)
@@ -1256,13 +1202,13 @@ class TGBot:
                     break
             if new_name != name:
                 self.bot.set_my_name(new_name)
-        sh_text = "🛠️ github.com/sidor0912/FunPayCardinal 💰 @sidor_donate 👨‍💻 @sidor0912 🧩 @fpc_plugins 🔄 @fpc_updates 💬 @funpay_cardinal"
+        sh_text = "🛠️ github.com/okiner7/vanguard 💰 @sidor_donate 👨‍💻 @sidor0912 🧩 @fpc_plugins 🔄 @fpc_updates 💬 @funpay_cardinal"
         res = self.bot.get_my_short_description().short_description
         if res != sh_text:
             self.bot.set_my_short_description(sh_text)
         for i in [None, *localizer.languages.keys()]:
             res = self.bot.get_my_description(i).description
-            text = _("adv_description", self.cardinal.VERSION, language=i)
+            text = _("adv_description", self.vanguard.VERSION, language=i)
             if res != text:
                 self.bot.set_my_description(text, language_code=i)
 

@@ -6,10 +6,10 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Literal
 
 if TYPE_CHECKING:
-    from cardinal import Cardinal
+    from vanguard import Vanguard
     from tg_bot.bot import TGBot
 
-from Utils import config_loader as cfg_loader, exceptions as excs, cardinal_tools, updater
+from Utils import config_loader as cfg_loader, exceptions as excs, vanguard_tools, updater
 from telebot.types import InlineKeyboardButton as Button
 from tg_bot import utils, keyboards, CBT
 from tg_bot.static_keyboards import CLEAR_STATE_BTN
@@ -35,7 +35,7 @@ def check_file(tg: TGBot, msg: types.Message, type_: Literal["py", "cfg", "json"
     if not msg.document:
         tg.bot.send_message(msg.chat.id, "❌ Файл не обнаружен.")
         return False
-    if not cardinal_tools.is_safe_file_name(msg.document.file_name):
+    if not vanguard_tools.is_safe_file_name(msg.document.file_name):
         tg.bot.send_message(msg.chat.id, "❌ Недопустимое имя файла: оно не должно содержать путь "
                                          "и символы <code>\\ / : * ? \" &lt; &gt; |</code>.")
         return False
@@ -84,8 +84,8 @@ def download_file(tg: TGBot, msg: types.Message, file_name: str = "temp_file.txt
     return True
 
 
-def init_uploader(cardinal: Cardinal):
-    tg = cardinal.telegram
+def init_uploader(vanguard: Vanguard):
+    tg = vanguard.telegram
     bot = tg.bot
 
     def act_upload_products_file(c: types.CallbackQuery):
@@ -102,24 +102,24 @@ def init_uploader(cardinal: Cardinal):
         if not check_file(tg, m, type_="txt"):
             return
         file_name = m.document.file_name
-        with cardinal_tools.get_products_file_lock(f"storage/products/{file_name}"):
+        with vanguard_tools.get_products_file_lock(f"storage/products/{file_name}"):
             if not download_file(tg, m, file_name, custom_path=f"storage/products"):
                 return
 
         try:
-            products_count = cardinal_tools.count_products(f"storage/products/{file_name}")
+            products_count = vanguard_tools.count_products(f"storage/products/{file_name}")
         except:
             bot.send_message(m.chat.id, "❌ Произошла ошибка при подсчете товаров.")
             logger.debug("TRACEBACK", exc_info=True)
             return
 
-        files = cardinal_tools.products_files()
+        files = vanguard_tools.products_files()
         file_number = files.index(file_name) if file_name in files else 0
         offset = file_number - 4 if file_number - 4 > 0 else 0
 
         keyboard = types.InlineKeyboardMarkup() \
             .add(Button("✏️ Редактировать файл", callback_data=f"{CBT.EDIT_PRODUCTS_FILE}:{file_number}:{offset}:"
-                                                              f"{cardinal_tools.products_file_tag(file_name)}"))
+                                                              f"{vanguard_tools.products_file_tag(file_name)}"))
 
         logger.info(f"Пользователь $MAGENTA@{m.from_user.username} (id: {m.from_user.id})$RESET "
                     f"загрузил в бота файл с товарами $YELLOWstorage/products/{file_name}$RESET.")
@@ -162,7 +162,7 @@ def init_uploader(cardinal: Cardinal):
             logger.debug("TRACEBACK", exc_info=True)
             return
 
-        cardinal.save_config(new_config, "configs/_main.cfg")
+        vanguard.save_config(new_config, "configs/_main.cfg")
         logger.info(f"Пользователь $MAGENTA@{m.from_user.username} (id: {m.from_user.id})$RESET "
                     f"загрузил в бота основной конфиг.")
         bot.send_message(m.chat.id, "✅ Основной конфиг успешно загружен. \n"
@@ -203,8 +203,8 @@ def init_uploader(cardinal: Cardinal):
             logger.debug("TRACEBACK", exc_info=True)
             return
 
-        cardinal.RAW_AR_CFG, cardinal.AR_CFG = raw_new_config, new_config
-        cardinal.save_config(cardinal.RAW_AR_CFG, "configs/auto_response.cfg")
+        vanguard.RAW_AR_CFG, vanguard.AR_CFG = raw_new_config, new_config
+        vanguard.save_config(vanguard.RAW_AR_CFG, "configs/auto_response.cfg")
 
         logger.info(f"Пользователь $MAGENTA@{m.from_user.username} (id: {m.from_user.id})$RESET "
                     f"загрузил в бота и установил конфиг автоответчика.")
@@ -243,8 +243,8 @@ def init_uploader(cardinal: Cardinal):
             logger.debug("TRACEBACK", exc_info=True)
             return
 
-        cardinal.AD_CFG = new_config
-        cardinal.save_config(cardinal.AD_CFG, "configs/auto_delivery.cfg")
+        vanguard.AD_CFG = new_config
+        vanguard.save_config(vanguard.AD_CFG, "configs/auto_delivery.cfg")
 
         logger.info(f"Пользователь $MAGENTA@{m.from_user.username} (id: {m.from_user.id})$RESET "
                     f"загрузил в бота и установил конфиг автовыдачи.")
@@ -265,7 +265,7 @@ def init_uploader(cardinal: Cardinal):
             .add(Button("◀️Назад", callback_data=f"{CBT.PLUGINS_LIST}:{offset}"))
         bot.send_message(m.chat.id,
                          f"✅ Плагин <code>{utils.escape(m.document.file_name)}</code> успешно загружен.\n\n"
-                         f"⚠️Чтобы плагин активировался, <u><b>перезагрузите FPC!</b></u> (/restart)",
+                         f"⚠️Чтобы плагин активировался, <u><b>перезагрузите Vanguard!</b></u> (/restart)",
                          reply_markup=keyboard)
 
     def send_funpay_image(m: types.Message):
@@ -284,20 +284,20 @@ def init_uploader(cardinal: Cardinal):
         try:
             file_info = tg.bot.get_file(photo.file_id)
             file = tg.bot.download_file(file_info.file_path)
-            image_id = cardinal.account.upload_image(file, type_="chat")
-            result = cardinal.send_message(utils.resolve_chat_ref(cardinal.account, chat_id), f"$photo={image_id}", username, watermark=False)
+            image_id = vanguard.account.upload_image(file, type_="chat")
+            result = vanguard.send_message(utils.resolve_chat_ref(vanguard.account, chat_id), f"$photo={image_id}", username, watermark=False)
             if not result:
                 raise Exception("Нету сообщений")
             tg.bot.reply_to(m, f'✅ Сообщение отправлено в переписку '
-                               f'<a href="{utils.chat_link(cardinal.account, chat_id)}">{username}</a>.',
-                            reply_markup=keyboards.reply(chat_id, username, again=True, account=cardinal.account))
+                               f'<a href="{utils.chat_link(vanguard.account, chat_id)}">{username}</a>.',
+                            reply_markup=keyboards.reply(chat_id, username, again=True, account=vanguard.account))
         except:
             logger.warning("Произошла ошибка при отправке изображения.")
             logger.debug("TRACEBACK", exc_info=True)
             tg.bot.reply_to(m, f'❌ Не удалось отправить сообщение в переписку '
-                               f'<a href="{utils.chat_link(cardinal.account, chat_id)}">{username}</a>. '
+                               f'<a href="{utils.chat_link(vanguard.account, chat_id)}">{username}</a>. '
                                f'Подробнее в файле <code>logs/log.log</code>',
-                            reply_markup=keyboards.reply(chat_id, username, again=True, account=cardinal.account))
+                            reply_markup=keyboards.reply(chat_id, username, again=True, account=vanguard.account))
             return
 
     def upload_image(m: types.Message, type_: Literal["chat", "offer"] = "chat"):
@@ -314,7 +314,7 @@ def init_uploader(cardinal: Cardinal):
         try:
             file_info = tg.bot.get_file(photo.file_id)
             file = tg.bot.download_file(file_info.file_path)
-            image_id = cardinal.account.upload_image(file, type_=type_)
+            image_id = vanguard.account.upload_image(file, type_=type_)
         except:
             tg.bot.reply_to(m, f'❌ Не удалось отправить выгрузить изображение. '
                                f'Подробнее в файле <code>logs/log.log</code>')

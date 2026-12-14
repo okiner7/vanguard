@@ -9,11 +9,11 @@ import time
 from typing import TYPE_CHECKING
 from tg_bot import utils, static_keyboards as skb, keyboards as kb, CBT
 import telebot.apihelper
-from Utils.cardinal_tools import validate_proxy, cache_proxy_dict, check_proxy, build_proxy
+from Utils.vanguard_tools import validate_proxy, cache_proxy_dict, check_proxy, build_proxy
 from telebot.types import InlineKeyboardMarkup as K, InlineKeyboardButton as B
 
 if TYPE_CHECKING:
-    from cardinal import Cardinal
+    from vanguard import Vanguard
 from tg_bot import keyboards as kb, CBT
 from telebot.types import CallbackQuery, Message
 import logging
@@ -25,7 +25,7 @@ localizer = Localizer()
 _ = localizer.translate
 
 
-def init_proxy_cp(crd: Cardinal, *args):
+def init_proxy_cp(crd: Vanguard, *args):
     tg = crd.telegram
     bot = tg.bot
     pr_dict = {}

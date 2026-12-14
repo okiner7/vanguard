@@ -1,5 +1,5 @@
 """
-В данном модуле написана подпрограмма первичной настройки FunPayCardinal'а.
+В данном модуле написана подпрограмма первичной настройки Vanguard.
 """
 
 import os
@@ -7,8 +7,7 @@ from configparser import ConfigParser
 import time
 import telebot
 from colorama import Fore, Style
-from Utils.cardinal_tools import validate_proxy, hash_password, build_proxy, check_proxy
-from Utils.config_loader import load_main_config
+from Utils.vanguard_tools import validate_proxy, hash_password, build_proxy, check_proxy
 
 # locale#locale#locale
 default_config = {
@@ -146,29 +145,6 @@ def input_proxy(set_telebot_proxy: bool = False) -> str | None:
         except Exception as ex:
             print(f"\nНеверный формат прокси: {ex}. Попробуй еще раз!")
 
-def setup_telegram_proxy():
-    config = load_main_config("configs/_main.cfg")
-    print(
-        f"\n{Fore.MAGENTA}{Style.BRIGHT}┌── {Fore.CYAN}" f"Если хочешь использовать IPv4 прокси ДЛЯ ДОСТУПА К TELEGRAM"
-        f" – укажи их в формате scheme://login:password@ip:port, login:password@ip:port или ip:port."
-        f" Если ты не знаешь, " f"что это такое или они тебе не нужны - просто нажми Enter. "
-        f"{Fore.RED}(* ^ ω ^){Style.RESET_ALL}")
-    while True:
-        try:
-            proxy = input_proxy(set_telebot_proxy=True)
-            username = telebot.TeleBot(config["Telegram"]["token"]).get_me().username
-            print(f"\n\n{Fore.CYAN}Подключение к Telegram успешно: @{username}...{Style.RESET_ALL}")
-            break
-        except Exception as ex:
-            print(f"\n\n{Fore.CYAN}Не удалось добавить прокси: {ex}...{Style.RESET_ALL}")
-
-    config.set("Telegram", "proxy", proxy or "")
-    print(f"{Fore.CYAN}Сохраняю конфиг...{Style.RESET_ALL}")
-    with open("configs/_main.cfg", "w", encoding="utf-8") as f:
-        config.write(f)
-    time.sleep(5)
-
-
 def first_setup():
     config = create_config_obj(default_config)
     sleep_time = 1
@@ -267,7 +243,7 @@ def first_setup():
 
     print(f"\n{Fore.CYAN}{Style.BRIGHT}Готово! Сейчас я сохраню конфиг и завершу программу! "
           f"{Fore.RED}ʘ>ʘ{Style.RESET_ALL}")
-    print(f"{Fore.CYAN}{Style.BRIGHT}Запусти меня снова и напиши своему Telegram-боту. "
+    print(f"{Fore.CYAN}{Style.BRIGHT}Выполни docker compose up -d и напиши своему Telegram-боту. "
           f"Все остальное ты сможешь настроить через него. {Fore.RED}ʕ•ᴥ•ʔ{Style.RESET_ALL}")
     with open("configs/_main.cfg", "w", encoding="utf-8") as f:
         config.write(f)

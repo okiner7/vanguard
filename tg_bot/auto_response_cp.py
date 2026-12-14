@@ -7,7 +7,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from cardinal import Cardinal
+    from vanguard import Vanguard
 
 from tg_bot import utils, keyboards, CBT, MENU_CFG
 from telebot.types import InlineKeyboardMarkup as K, InlineKeyboardButton as B, Message, CallbackQuery
@@ -22,8 +22,8 @@ localizer = Localizer()
 _ = localizer.translate
 
 
-def init_auto_response_cp(cardinal: Cardinal, *args):
-    tg = cardinal.telegram
+def init_auto_response_cp(vanguard: Vanguard, *args):
+    tg = vanguard.telegram
     bot = tg.bot
 
     def check_command_exists(command_index: int, message_obj: Message, reply_mode: bool = True) -> bool:
@@ -41,7 +41,7 @@ def init_auto_response_cp(cardinal: Cardinal, *args):
 
         :return: True, если команда существует, False, если нет.
         """
-        if command_index > len(cardinal.RAW_AR_CFG.sections()) - 1:
+        if command_index > len(vanguard.RAW_AR_CFG.sections()) - 1:
             update_button = K().add(B(_("gl_refresh"), callback_data=f"{CBT.CMD_LIST}:0"))
             if reply_mode:
                 bot.reply_to(message_obj, _("ar_cmd_not_found_err", command_index), reply_markup=update_button)
@@ -57,7 +57,7 @@ def init_auto_response_cp(cardinal: Cardinal, *args):
         """
         offset = int(c.data.split(":")[1])
         bot.edit_message_text(_("desc_ar_list"), c.message.chat.id, c.message.id,
-                              reply_markup=keyboards.commands_list(cardinal, offset))
+                              reply_markup=keyboards.commands_list(vanguard, offset))
         bot.answer_callback_query(c.id)
 
     def act_add_command(c: CallbackQuery):
@@ -82,24 +82,24 @@ def init_auto_response_cp(cardinal: Cardinal, *args):
             if commands.count(cmd) > 1:
                 bot.reply_to(m, _("ar_subcmd_duplicate_err", utils.escape(cmd)), reply_markup=error_keyboard)
                 return
-            if cmd in cardinal.AR_CFG.sections():
+            if cmd in vanguard.AR_CFG.sections():
                 bot.reply_to(m, _("ar_cmd_already_exists_err", utils.escape(cmd)), reply_markup=error_keyboard)
                 return
 
-        cardinal.RAW_AR_CFG.add_section(raw_command)
-        cardinal.RAW_AR_CFG.set(raw_command, "response", "Данной команде необходимо настроить текст ответа :(")
-        cardinal.RAW_AR_CFG.set(raw_command, "telegramNotification", "0")
-        cardinal.RAW_AR_CFG.set(raw_command, "enabled", "1")
+        vanguard.RAW_AR_CFG.add_section(raw_command)
+        vanguard.RAW_AR_CFG.set(raw_command, "response", "Данной команде необходимо настроить текст ответа :(")
+        vanguard.RAW_AR_CFG.set(raw_command, "telegramNotification", "0")
+        vanguard.RAW_AR_CFG.set(raw_command, "enabled", "1")
 
         for cmd in commands:
-            cardinal.AR_CFG.add_section(cmd)
-            cardinal.AR_CFG.set(cmd, "response", "Данной команде необходимо настроить текст ответа :(")
-            cardinal.AR_CFG.set(cmd, "telegramNotification", "0")
-            cardinal.AR_CFG.set(cmd, "enabled", "1")
+            vanguard.AR_CFG.add_section(cmd)
+            vanguard.AR_CFG.set(cmd, "response", "Данной команде необходимо настроить текст ответа :(")
+            vanguard.AR_CFG.set(cmd, "telegramNotification", "0")
+            vanguard.AR_CFG.set(cmd, "enabled", "1")
 
-        cardinal.save_config(cardinal.RAW_AR_CFG, "configs/auto_response.cfg")
+        vanguard.save_config(vanguard.RAW_AR_CFG, "configs/auto_response.cfg")
 
-        command_index = len(cardinal.RAW_AR_CFG.sections()) - 1
+        command_index = len(vanguard.RAW_AR_CFG.sections()) - 1
         offset = utils.get_offset(command_index, MENU_CFG.AR_BTNS_AMOUNT)
         keyboard = K().row(B(_("gl_back"), callback_data=f"{CBT.CATEGORY}:ar"),
                            B(_("ar_add_more"), callback_data=CBT.ADD_CMD),
@@ -117,10 +117,10 @@ def init_auto_response_cp(cardinal: Cardinal, *args):
             bot.answer_callback_query(c.id)
             return
 
-        keyboard = keyboards.edit_command(cardinal, command_index, offset)
+        keyboard = keyboards.edit_command(vanguard, command_index, offset)
 
-        command = cardinal.RAW_AR_CFG.sections()[command_index]
-        command_obj = cardinal.RAW_AR_CFG[command]
+        command = vanguard.RAW_AR_CFG.sections()[command_index]
+        command_obj = vanguard.RAW_AR_CFG[command]
         notification_text = command_obj.get("notificationText")
         notification_text = notification_text if notification_text else "Пользователь $username ввел команду $message_text."
         # locale
@@ -159,12 +159,12 @@ def init_auto_response_cp(cardinal: Cardinal, *args):
             return
 
         response_text = m.text.strip()
-        command = cardinal.RAW_AR_CFG.sections()[command_index]
+        command = vanguard.RAW_AR_CFG.sections()[command_index]
         commands = [i.strip() for i in command.split("|") if i.strip()]
-        cardinal.RAW_AR_CFG.set(command, "response", response_text)
+        vanguard.RAW_AR_CFG.set(command, "response", response_text)
         for cmd in commands:
-            cardinal.AR_CFG.set(cmd, "response", response_text)
-        cardinal.save_config(cardinal.RAW_AR_CFG, "configs/auto_response.cfg")
+            vanguard.AR_CFG.set(cmd, "response", response_text)
+        vanguard.save_config(vanguard.RAW_AR_CFG, "configs/auto_response.cfg")
 
         logger.info(_("log_ar_response_text_changed", m.from_user.username, m.from_user.id, command, response_text))
         keyboard = K().row(B(_("gl_back"), callback_data=f"{CBT.EDIT_CMD}:{command_index}:{offset}"),
@@ -200,13 +200,13 @@ def init_auto_response_cp(cardinal: Cardinal, *args):
             return
 
         notification_text = m.text.strip()
-        command = cardinal.RAW_AR_CFG.sections()[command_index]
+        command = vanguard.RAW_AR_CFG.sections()[command_index]
         commands = [i.strip() for i in command.split("|") if i.strip()]
-        cardinal.RAW_AR_CFG.set(command, "notificationText", notification_text)
+        vanguard.RAW_AR_CFG.set(command, "notificationText", notification_text)
 
         for cmd in commands:
-            cardinal.AR_CFG.set(cmd, "notificationText", notification_text)
-        cardinal.save_config(cardinal.RAW_AR_CFG, "configs/auto_response.cfg")
+            vanguard.AR_CFG.set(cmd, "notificationText", notification_text)
+        vanguard.save_config(vanguard.RAW_AR_CFG, "configs/auto_response.cfg")
 
         logger.info(
             _("log_ar_notification_text_changed", m.from_user.username, m.from_user.id, command, notification_text))
@@ -226,17 +226,17 @@ def init_auto_response_cp(cardinal: Cardinal, *args):
             bot.answer_callback_query(c.id)
             return
 
-        command = cardinal.RAW_AR_CFG.sections()[command_index]
+        command = vanguard.RAW_AR_CFG.sections()[command_index]
         commands = [i.strip() for i in command.split("|") if i.strip()]
-        command_obj = cardinal.RAW_AR_CFG[command]
+        command_obj = vanguard.RAW_AR_CFG[command]
         if command_obj.get(setting) in [None, "0"]:
             value = "1"
         else:
             value = "0"
-        cardinal.RAW_AR_CFG.set(command, setting, value)
+        vanguard.RAW_AR_CFG.set(command, setting, value)
         for cmd in commands:
-            cardinal.AR_CFG.set(cmd, setting, value)
-        cardinal.save_config(cardinal.RAW_AR_CFG, "configs/auto_response.cfg")
+            vanguard.AR_CFG.set(cmd, setting, value)
+        vanguard.save_config(vanguard.RAW_AR_CFG, "configs/auto_response.cfg")
         logger.info(_("log_param_changed", c.from_user.username, c.from_user.id, command, value))
         open_edit_command_cp(c)
 
@@ -250,15 +250,15 @@ def init_auto_response_cp(cardinal: Cardinal, *args):
             bot.answer_callback_query(c.id)
             return
 
-        command = cardinal.RAW_AR_CFG.sections()[command_index]
+        command = vanguard.RAW_AR_CFG.sections()[command_index]
         commands = [i.strip() for i in command.split("|") if i.strip()]
-        cardinal.RAW_AR_CFG.remove_section(command)
+        vanguard.RAW_AR_CFG.remove_section(command)
         for cmd in commands:
-            cardinal.AR_CFG.remove_section(cmd)
-        cardinal.save_config(cardinal.RAW_AR_CFG, "configs/auto_response.cfg")
+            vanguard.AR_CFG.remove_section(cmd)
+        vanguard.save_config(vanguard.RAW_AR_CFG, "configs/auto_response.cfg")
         logger.info(_("log_ar_cmd_deleted", c.from_user.username, c.from_user.id, command))
         bot.edit_message_text(_("desc_ar_list"), c.message.chat.id, c.message.id,
-                              reply_markup=keyboards.commands_list(cardinal, offset))
+                              reply_markup=keyboards.commands_list(vanguard, offset))
         bot.answer_callback_query(c.id)
 
     # Регистрируем хэндлеры

@@ -7,7 +7,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from cardinal import Cardinal
+    from vanguard import Vanguard
 
 from tg_bot import CBT, static_keyboards
 from telebot import types
@@ -21,8 +21,8 @@ localizer = Localizer()
 _ = localizer.translate
 
 
-def init_config_loader_cp(cardinal: Cardinal, *args):
-    tg = cardinal.telegram
+def init_config_loader_cp(vanguard: Vanguard, *args):
+    tg = vanguard.telegram
     bot = tg.bot
 
     def open_config_loader(c: types.CallbackQuery):

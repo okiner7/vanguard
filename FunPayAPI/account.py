@@ -1094,7 +1094,7 @@ class Account:
             img = image
 
         fields = {
-            'file': ("Отправлено_с_помощью_бота_FunPay_Cardinal.png", img, "image/png"),
+            'file': ("Отправлено_с_помощью_бота_Vanguard.png", img, "image/png"),
             'file_id': "0"
         }
         boundary = '----WebKitFormBoundary' + ''.join(random.sample(string.ascii_letters + string.digits, 16))
@@ -2526,8 +2526,10 @@ class Account:
                 image_name = image_name.get('alt') if image_name else None
                 image_link = image_tag.get("href")
                 message_text = None
-                # "Отправлено_с_помощью_бота_FunPay_Cardinal.png", "funpay_cardinal_image.png"
-                if isinstance(image_name, str) and "funpay_cardinal" in image_name.lower():
+                # Распознаём изображения из Vanguard и прежних версий бота.
+                if isinstance(image_name, str) and any(
+                    brand in image_name.lower() for brand in ("vanguard", "funpay_cardinal")
+                ):
                     by_bot = True
                 elif image_name == "funpay_vertex_image.png":
                     by_vertex = True

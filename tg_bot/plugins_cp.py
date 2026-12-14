@@ -9,7 +9,7 @@ import os
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from cardinal import Cardinal
+    from vanguard import Vanguard
 
 from tg_bot import utils, keyboards, CBT
 from tg_bot.static_keyboards import UPLOAD_PLUGIN
@@ -24,8 +24,8 @@ localizer = Localizer()
 _ = localizer.translate
 
 
-def init_plugins_cp(cardinal: Cardinal, *args):
-    tg = cardinal.telegram
+def init_plugins_cp(vanguard: Vanguard, *args):
+    tg = vanguard.telegram
     bot = tg.bot
 
     def check_plugin_exists(uuid: str, message_obj: Message) -> bool:
@@ -39,7 +39,7 @@ def init_plugins_cp(cardinal: Cardinal, *args):
 
         :return: True, если плагин существует, False, если нет.
         """
-        if uuid not in cardinal.plugins:
+        if uuid not in vanguard.plugins:
             update_button = K().add(B(_("gl_refresh"), callback_data=f"{CBT.PLUGINS_LIST}:0"))
             bot.edit_message_text(_("pl_not_found_err", uuid), message_obj.chat.id, message_obj.id,
                                   reply_markup=update_button)
@@ -52,7 +52,7 @@ def init_plugins_cp(cardinal: Cardinal, *args):
         """
         offset = int(c.data.split(":")[1])
         bot.edit_message_text(_("desc_pl"), c.message.chat.id, c.message.id,
-                              reply_markup=keyboards.plugins_list(cardinal, offset))
+                              reply_markup=keyboards.plugins_list(vanguard, offset))
         bot.answer_callback_query(c.id)
 
     def open_edit_plugin_cp(c: CallbackQuery):
@@ -66,7 +66,7 @@ def init_plugins_cp(cardinal: Cardinal, *args):
             bot.answer_callback_query(c.id)
             return
 
-        plugin_data = cardinal.plugins[uuid]
+        plugin_data = vanguard.plugins[uuid]
         text = f"""<b><i>{utils.escape(plugin_data.name)} v{utils.escape(plugin_data.version)}</i></b>
         
 {utils.escape(plugin_data.description)}
@@ -76,7 +76,7 @@ def init_plugins_cp(cardinal: Cardinal, *args):
 <b><i>{_('pl_author')}: </i></b>{utils.escape(plugin_data.credits)}
 
 <i>{_('gl_last_update')}:</i>  <code>{datetime.datetime.now().strftime('%H:%M:%S')}</code>"""
-        keyboard = keyboards.edit_plugin(cardinal, uuid, offset)
+        keyboard = keyboards.edit_plugin(vanguard, uuid, offset)
 
         bot.edit_message_text(text, c.message.chat.id, c.message.id, reply_markup=keyboard)
         bot.answer_callback_query(c.id)
@@ -89,7 +89,7 @@ def init_plugins_cp(cardinal: Cardinal, *args):
             bot.answer_callback_query(c.id)
             return
 
-        pl_obj = cardinal.plugins[uuid]
+        pl_obj = vanguard.plugins[uuid]
         commands_text_list = []
         for i in pl_obj.commands:
             translate = _(f"{pl_obj.commands[i]}")
@@ -111,10 +111,10 @@ def init_plugins_cp(cardinal: Cardinal, *args):
             bot.answer_callback_query(c.id)
             return
 
-        cardinal.toggle_plugin(uuid)
+        vanguard.toggle_plugin(uuid)
         c.data = f"{CBT.EDIT_PLUGIN}:{uuid}:{offset}"
-        logger.info(_("log_pl_activated" if cardinal.plugins[uuid].enabled else "log_pl_deactivated",
-                      c.from_user.username, c.from_user.id, cardinal.plugins[uuid].name))
+        logger.info(_("log_pl_activated" if vanguard.plugins[uuid].enabled else "log_pl_deactivated",
+                      c.from_user.username, c.from_user.id, vanguard.plugins[uuid].name))
         open_edit_plugin_cp(c)
 
     def ask_delete_plugin(c: CallbackQuery):
@@ -126,7 +126,7 @@ def init_plugins_cp(cardinal: Cardinal, *args):
             return
 
         bot.edit_message_reply_markup(c.message.chat.id, c.message.id,
-                                      reply_markup=keyboards.edit_plugin(cardinal, uuid, offset, True))
+                                      reply_markup=keyboards.edit_plugin(vanguard, uuid, offset, True))
         bot.answer_callback_query(c.id)
 
     def cancel_delete_plugin(c: CallbackQuery):
@@ -138,7 +138,7 @@ def init_plugins_cp(cardinal: Cardinal, *args):
             return
 
         bot.edit_message_reply_markup(c.message.chat.id, c.message.id,
-                                      reply_markup=keyboards.edit_plugin(cardinal, uuid, offset))
+                                      reply_markup=keyboards.edit_plugin(vanguard, uuid, offset))
         bot.answer_callback_query(c.id)
 
     def delete_plugin(c: CallbackQuery):
@@ -149,21 +149,21 @@ def init_plugins_cp(cardinal: Cardinal, *args):
             bot.answer_callback_query(c.id)
             return
 
-        if not os.path.exists(cardinal.plugins[uuid].path):
-            bot.answer_callback_query(c.id, _("pl_file_not_found_err", utils.escape(cardinal.plugins[uuid].path)),
+        if not os.path.exists(vanguard.plugins[uuid].path):
+            bot.answer_callback_query(c.id, _("pl_file_not_found_err", utils.escape(vanguard.plugins[uuid].path)),
                                       show_alert=True)
             return
 
-        if cardinal.plugins[uuid].delete_handler:
+        if vanguard.plugins[uuid].delete_handler:
             try:
-                cardinal.plugins[uuid].delete_handler(cardinal, c)
+                vanguard.plugins[uuid].delete_handler(vanguard, c)
             except:
-                logger.error(_("log_pl_delete_handler_err", cardinal.plugins[uuid].name))
+                logger.error(_("log_pl_delete_handler_err", vanguard.plugins[uuid].name))
                 logger.debug("TRACEBACK", exc_info=True)
 
-        os.remove(cardinal.plugins[uuid].path)
-        logger.info(_("log_pl_deleted", c.from_user.username, c.from_user.id, cardinal.plugins[uuid].name))
-        cardinal.plugins.pop(uuid)
+        os.remove(vanguard.plugins[uuid].path)
+        logger.info(_("log_pl_deleted", c.from_user.username, c.from_user.id, vanguard.plugins[uuid].name))
+        vanguard.plugins.pop(uuid)
 
         c.data = f"{CBT.PLUGINS_LIST}:{offset}"
         open_plugins_list(c)
@@ -176,7 +176,7 @@ def init_plugins_cp(cardinal: Cardinal, *args):
             bot.answer_callback_query(c.id)
             return
 
-        cardinal.pin_plugin(uuid)
+        vanguard.pin_plugin(uuid)
         c.data = f"{CBT.EDIT_PLUGIN}:{uuid}:{offset}"
         open_edit_plugin_cp(c)
 

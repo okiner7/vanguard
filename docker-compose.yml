@@ -1,7 +1,7 @@
 services:
-  funpaycardinal:
+  vanguard:
     build: .
-    container_name: funpaycardinal
+    init: true
     restart: unless-stopped
     stdin_open: true
     tty: true

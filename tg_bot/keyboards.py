@@ -6,7 +6,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from cardinal import Cardinal
+    from vanguard import Vanguard
     from FunPayAPI.account import Account
 
 from telebot.types import InlineKeyboardMarkup as K, InlineKeyboardButton as B
@@ -18,7 +18,6 @@ import Utils
 from locales.localizer import Localizer
 
 import logging
-import random
 import os
 
 logger = logging.getLogger("TGBot")
@@ -26,46 +25,7 @@ localizer = Localizer()
 _ = localizer.translate
 
 
-def power_off(instance_id: int, state: int) -> K:
-    """
-    Генерирует клавиатуру выключения бота (CBT.SHUT_DOWN:<state>:<instance_id>).
-
-    :param instance_id: ID запуска бота.
-    :param state: текущей этап клавиатуры.
-
-    :return: объект клавиатуры выключения бота.
-    """
-    kb = K()
-    if state == 0:
-        kb.row(B(_("gl_yes"), None, f"{CBT.SHUT_DOWN}:1:{instance_id}"),
-               B(_("gl_no"), None, CBT.CANCEL_SHUTTING_DOWN))
-    elif state == 1:
-        kb.row(B(_("gl_no"), None, CBT.CANCEL_SHUTTING_DOWN),
-               B(_("gl_yes"), None, f"{CBT.SHUT_DOWN}:2:{instance_id}"))
-    elif state == 2:
-        yes_button_num = random.randint(1, 10)
-        yes_button = B(_("gl_yes"), None, f"{CBT.SHUT_DOWN}:3:{instance_id}")
-        no_button = B(_("gl_no"), None, CBT.CANCEL_SHUTTING_DOWN)
-        buttons = [*[no_button] * (yes_button_num - 1), yes_button, *[no_button] * (10 - yes_button_num)]
-        kb.add(*buttons, row_width=2)
-    elif state == 3:
-        yes_button_num = random.randint(1, 30)
-        yes_button = B(_("gl_yes"), None, f"{CBT.SHUT_DOWN}:4:{instance_id}")
-        no_button = B(_("gl_no"), None, CBT.CANCEL_SHUTTING_DOWN)
-        buttons = [*[no_button] * (yes_button_num - 1), yes_button, *[no_button] * (30 - yes_button_num)]
-        kb.add(*buttons, row_width=5)
-    elif state == 4:
-        yes_button_num = random.randint(1, 40)
-        yes_button = B(_("gl_no"), None, f"{CBT.SHUT_DOWN}:5:{instance_id}")
-        no_button = B(_("gl_yes"), None, CBT.CANCEL_SHUTTING_DOWN)
-        buttons = [*[yes_button] * (yes_button_num - 1), no_button, *[yes_button] * (40 - yes_button_num)]
-        kb.add(*buttons, row_width=7)
-    elif state == 5:
-        kb.add(B(_("gl_yep"), None, f"{CBT.SHUT_DOWN}:6:{instance_id}"))
-    return kb
-
-
-def language_settings(c: Cardinal) -> K:
+def language_settings(c: Vanguard) -> K:
     lang = c.MAIN_CFG["Other"]["language"]
     langs = {
         "uk": "🇺🇦", "en": "🇺🇸", "ru": "🇷🇺"
@@ -83,11 +43,11 @@ def language_settings(c: Cardinal) -> K:
     return kb
 
 
-def main_settings(c: Cardinal) -> K:
+def main_settings(c: Vanguard) -> K:
     """
     Генерирует клавиатуру основных переключателей (CBT.CATEGORY:main).
 
-    :param c: объект кардинала.
+    :param c: объект Vanguard.
 
     :return: объект клавиатуры основных переключателей.
     """
@@ -112,11 +72,11 @@ def main_settings(c: Cardinal) -> K:
     return kb
 
 
-def new_message_view_settings(c: Cardinal) -> K:
+def new_message_view_settings(c: Vanguard) -> K:
     """
     Генерирует клавиатуру настроек вида уведомлений о новых сообщениях (CBT.CATEGORY:newMessageView).
 
-    :param c: объект кардинала.
+    :param c: объект Vanguard.
 
     :return: объект клавиатуры настроек вида уведомлений о новых сообщениях.
     """
@@ -137,11 +97,11 @@ def new_message_view_settings(c: Cardinal) -> K:
     return kb
 
 
-def greeting_settings(c: Cardinal):
+def greeting_settings(c: Vanguard):
     """
     Генерирует клавиатуру настроек приветственного сообщения (CBT.CATEGORY:greetings).
 
-    :param c: объект кардинала.
+    :param c: объект Vanguard.
 
     :return: объект клавиатуры настроек приветственного сообщения.
     """
@@ -165,11 +125,11 @@ def greeting_settings(c: Cardinal):
     return kb
 
 
-def order_confirm_reply_settings(c: Cardinal):
+def order_confirm_reply_settings(c: Vanguard):
     """
     Генерирует клавиатуру настроек ответа на подтверждение заказа (CBT.CATEGORY:orderConfirm).
 
-    :param c: объект кардинала.
+    :param c: объект Vanguard.
 
     :return: объект клавиатуры настроек ответа на подтверждение заказа.
     """
@@ -183,11 +143,11 @@ def order_confirm_reply_settings(c: Cardinal):
     return kb
 
 
-def authorized_users(c: Cardinal, offset: int):
+def authorized_users(c: Vanguard, offset: int):
     """
     Генерирует клавиатуру со списком авторизованных пользователей (CBT.AUTHORIZED_USERS:<offset>).
 
-    :param c: объект кардинала.
+    :param c: объект Vanguard.
     :param offset: смещение списка пользователей.
 
     :return: объект клавиатуры со списком пользователей.
@@ -212,7 +172,7 @@ def authorized_users(c: Cardinal, offset: int):
     return kb
 
 
-def authorized_user_settings(c: Cardinal, user_id: int, offset: int, user_link: bool):
+def authorized_user_settings(c: Vanguard, user_id: int, offset: int, user_link: bool):
     """
     Генерирует клавиатуру с настройками пользователя (CBT.AUTHORIZED_USER_SETTINGS:<offset>).
     """
@@ -227,11 +187,11 @@ def authorized_user_settings(c: Cardinal, user_id: int, offset: int, user_link: 
     return kb
 
 
-def proxy(c: Cardinal, offset: int, proxies: dict[str, bool]):
+def proxy(c: Vanguard, offset: int, proxies: dict[str, bool]):
     """
         Генерирует клавиатуру со списком прокси (CBT.PROXY:<offset>).
 
-        :param c: объект кардинала.
+        :param c: объект Vanguard.
         :param offset: смещение списка прокси.
         :param proxies: {прокси: валидность прокси}.
 
@@ -257,11 +217,11 @@ def proxy(c: Cardinal, offset: int, proxies: dict[str, bool]):
     return kb
 
 
-def review_reply_settings(c: Cardinal):
+def review_reply_settings(c: Vanguard):
     """
     Генерирует клавиатуру настроек ответа на отзыв (CBT.CATEGORY:reviewReply).
 
-    :param c: объект кардинала.
+    :param c: объект Vanguard.
 
     :return: объект клавиатуры настроек ответа на отзыв.
     """
@@ -275,11 +235,11 @@ def review_reply_settings(c: Cardinal):
     return kb
 
 
-def notifications_settings(c: Cardinal, chat_id: int) -> K:
+def notifications_settings(c: Vanguard, chat_id: int) -> K:
     """
     Генерирует клавиатуру настроек уведомлений (CBT.CATEGORY:telegram).
 
-    :param c: объект кардинала.
+    :param c: объект Vanguard.
     :param chat_id: ID чата, в котором вызвана клавиатура.
 
     :return: объект клавиатуры настроек уведомлений.
@@ -306,11 +266,11 @@ def notifications_settings(c: Cardinal, chat_id: int) -> K:
     return kb
 
 
-def announcements_settings(c: Cardinal, chat_id: int):
+def announcements_settings(c: Vanguard, chat_id: int):
     """
     Генерирует клавиатуру настроек уведомлений объявлений.
 
-    :param c: объект кардинала.
+    :param c: объект Vanguard.
     :param chat_id: ID чата, в котором вызвана клавиатура.
 
     :return: объект клавиатуры настроек уведомлений объявлений.
@@ -327,11 +287,11 @@ def announcements_settings(c: Cardinal, chat_id: int):
     return kb
 
 
-def blacklist_settings(c: Cardinal) -> K:
+def blacklist_settings(c: Vanguard) -> K:
     """
     Генерирует клавиатуру настроек черного списка (CBT.CATEGORY:blockList).
 
-    :param c: объект кардинала.
+    :param c: объект Vanguard.
 
     :return: объект клавиатуры настроек черного списка.
     """
@@ -351,11 +311,11 @@ def blacklist_settings(c: Cardinal) -> K:
     return kb
 
 
-def commands_list(c: Cardinal, offset: int) -> K:
+def commands_list(c: Vanguard, offset: int) -> K:
     """
     Генерирует клавиатуру со списком команд (CBT.CMD_LIST:<offset>).
 
-    :param c: объект кардинала.
+    :param c: объект Vanguard.
     :param offset: смещение списка команд.
 
     :return: объект клавиатуры со списком команд.
@@ -378,11 +338,11 @@ def commands_list(c: Cardinal, offset: int) -> K:
     return kb
 
 
-def edit_command(c: Cardinal, command_index: int, offset: int) -> K:
+def edit_command(c: Vanguard, command_index: int, offset: int) -> K:
     """
     Генерирует клавиатуру изменения параметров команды (CBT.EDIT_CMD:<command_num>:<offset>).
 
-    :param c: объект кардинала.
+    :param c: объект Vanguard.
     :param command_index: номер команды.
     :param offset: смещение списка команд.
 
@@ -412,17 +372,17 @@ def products_files_list(offset: int) -> K:
     :return: объект клавиатуры со списком товарных файлов.
     """
     keyboard = K()
-    all_files = Utils.cardinal_tools.products_files()
+    all_files = Utils.vanguard_tools.products_files()
     files = all_files[offset:offset + MENU_CFG.PF_BTNS_AMOUNT]
     if not files and offset != 0:
         offset = 0
         files = all_files[offset:offset + MENU_CFG.PF_BTNS_AMOUNT]
 
     for index, name in enumerate(files):
-        amount = Utils.cardinal_tools.count_products(f"storage/products/{name}")
+        amount = Utils.vanguard_tools.count_products(f"storage/products/{name}")
         keyboard.add(B(f"{amount} {_('gl_pcs')}, {name}", None,
                        f"{CBT.EDIT_PRODUCTS_FILE}:{offset + index}:{offset}:"
-                       f"{Utils.cardinal_tools.products_file_tag(name)}"))
+                       f"{Utils.vanguard_tools.products_file_tag(name)}"))
 
     keyboard = add_navigation_buttons(keyboard, offset, MENU_CFG.PF_BTNS_AMOUNT, len(files),
                                       len(all_files), CBT.PRODUCTS_FILES_LIST)
@@ -437,7 +397,7 @@ def products_file_edit(file_number: int, offset: int, confirmation: bool = False
     """
     Генерирует клавиатуру изменения товарного файла (CBT.EDIT_PRODUCTS_FILE:<file_index>:<offset>:<tag>).
 
-    :param file_number: номер файла (индекс в Utils.cardinal_tools.products_files()).
+    :param file_number: номер файла (индекс в Utils.vanguard_tools.products_files()).
     :param offset: смещение списка товарных файлов.
     :param confirmation: включить ли в клавиатуру подтверждение удаления файла.
     :param file_name: имя файла (для метки в кнопках). По умолчанию - файл с индексом file_number.
@@ -445,8 +405,8 @@ def products_file_edit(file_number: int, offset: int, confirmation: bool = False
     :return: объект клавиатуры изменения товарного файла.
     """
     if file_name is None:
-        file_name = Utils.cardinal_tools.products_files()[file_number]
-    tag = Utils.cardinal_tools.products_file_tag(file_name)
+        file_name = Utils.vanguard_tools.products_files()[file_number]
+    tag = Utils.vanguard_tools.products_file_tag(file_name)
     keyboard = K() \
         .add(B(_("gf_add_goods"), None,
                f"{CBT.ADD_PRODUCTS_TO_FILE}:{file_number}:{file_number}:{offset}:0:{tag}")) \
@@ -461,37 +421,37 @@ def products_file_edit(file_number: int, offset: int, confirmation: bool = False
     return keyboard
 
 
-def lots_list(cardinal: Cardinal, offset: int) -> K:
+def lots_list(vanguard: Vanguard, offset: int) -> K:
     """
     Создает клавиатуру со списком лотов с автовыдачей. (lots:<offset>).
 
-    :param cardinal: объект кардинала.
+    :param vanguard: объект Vanguard.
     :param offset: смещение списка лотов.
 
     :return: объект клавиатуры со списком лотов с автовыдачей.
     """
     keyboard = K()
-    lots = cardinal.AD_CFG.sections()[offset: offset + MENU_CFG.AD_BTNS_AMOUNT]
+    lots = vanguard.AD_CFG.sections()[offset: offset + MENU_CFG.AD_BTNS_AMOUNT]
     if not lots and offset != 0:
         offset = 0
-        lots = cardinal.AD_CFG.sections()[offset: offset + MENU_CFG.AD_BTNS_AMOUNT]
+        lots = vanguard.AD_CFG.sections()[offset: offset + MENU_CFG.AD_BTNS_AMOUNT]
 
     for index, lot in enumerate(lots):
         keyboard.add(B(lot, None, f"{CBT.EDIT_AD_LOT}:{offset + index}:{offset}"))
 
     keyboard = add_navigation_buttons(keyboard, offset, MENU_CFG.AD_BTNS_AMOUNT, len(lots),
-                                      len(cardinal.AD_CFG.sections()), CBT.AD_LOTS_LIST)
+                                      len(vanguard.AD_CFG.sections()), CBT.AD_LOTS_LIST)
 
     keyboard.add(B(_("ad_to_ad"), None, f"{CBT.CATEGORY}:ad")) \
         .add(B(_("ad_to_mm"), None, CBT.MAIN))
     return keyboard
 
 
-def funpay_lots_list(c: Cardinal, offset: int):
+def funpay_lots_list(c: Vanguard, offset: int):
     """
     Генерирует клавиатуру со списком лотов текущего профиля (funpay_lots:<offset>).
 
-    :param c: объект кардинала.
+    :param c: объект Vanguard.
     :param offset: смещение списка слотов.
 
     :return: объект клавиатуры со списком лотов текущего профиля.
@@ -516,11 +476,11 @@ def funpay_lots_list(c: Cardinal, offset: int):
     return keyboard
 
 
-def edit_lot(c: Cardinal, lot_number: int, offset: int) -> K:
+def edit_lot(c: Vanguard, lot_number: int, offset: int) -> K:
     """
     Генерирует клавиатуру изменения лота (CBT.EDIT_AD_LOT:<lot_num>:<offset>).
 
-    :param c: экземпляр кардинала.
+    :param c: экземпляр Vanguard.
     :param lot_number: номер лота.
     :param offset: смещение списка слотов.
 
@@ -537,9 +497,9 @@ def edit_lot(c: Cardinal, lot_number: int, offset: int) -> K:
         if file_name not in os.listdir("storage/products"):
             with open(f"storage/products/{file_name}", "w", encoding="utf-8"):
                 pass
-        files = Utils.cardinal_tools.products_files()
+        files = Utils.vanguard_tools.products_files()
         file_number = files.index(file_name) if file_name in files else 0
-        tag = Utils.cardinal_tools.products_file_tag(file_name)
+        tag = Utils.vanguard_tools.products_file_tag(file_name)
 
         kb.row(B(_("ea_link_goods_file"), None, f"{CBT.BIND_PRODUCTS_FILE}:{lot_number}:{offset}"),
                B(_("gf_add_goods"), None,
@@ -622,11 +582,11 @@ def reply(node_id: int | str, username: str, again: bool = False, extend: bool =
     return kb
 
 
-def templates_list(c: Cardinal, offset: int) -> K:
+def templates_list(c: Vanguard, offset: int) -> K:
     """
     Генерирует клавиатуру со списком шаблонов ответов. (CBT.TMPLT_LIST:<offset>).
 
-    :param c: экземпляр кардинала.
+    :param c: экземпляр Vanguard.
     :param offset: смещение списка шаблонов.
 
     :return: объект клавиатуры со списком шаблонов ответов.
@@ -647,11 +607,11 @@ def templates_list(c: Cardinal, offset: int) -> K:
     return kb
 
 
-def edit_template(c: Cardinal, template_index: int, offset: int) -> K:
+def edit_template(c: Vanguard, template_index: int, offset: int) -> K:
     """
     Генерирует клавиатуру изменения шаблона ответа (CBT.EDIT_TMPLT:<template_index>:<offset>).
 
-    :param c: экземпляр кардинала.
+    :param c: экземпляр Vanguard.
     :param template_index: числовой индекс шаблона ответа.
     :param offset: смещение списка шаблонов ответа.
 
@@ -663,14 +623,14 @@ def edit_template(c: Cardinal, template_index: int, offset: int) -> K:
     return kb
 
 
-def templates_list_ans_mode(c: Cardinal, offset: int, node_id: int | str, username: str, prev_page: int,
+def templates_list_ans_mode(c: Vanguard, offset: int, node_id: int | str, username: str, prev_page: int,
                             extra: list | None = None):
     """
     Генерирует клавиатуру со списком шаблонов ответов.
     (CBT.TMPLT_LIST_ANS_MODE:{offset}:{node_id}:{username}:{prev_page}:{extra}).
 
 
-    :param c: объект кардинала.
+    :param c: объект Vanguard.
     :param offset: смещение списка шаблонов ответа.
     :param node_id: ID чата, в который нужно отправить шаблон.
     :param username: никнейм пользователя, с которым ведется переписка.
@@ -709,11 +669,11 @@ def templates_list_ans_mode(c: Cardinal, offset: int, node_id: int | str, userna
     return kb
 
 
-def plugins_list(c: Cardinal, offset: int):
+def plugins_list(c: Vanguard, offset: int):
     """
     Генерирует клавиатуру со списком плагинов (CBT.PLUGINS_LIST:<offset>).
 
-    :param c: объект кардинала.
+    :param c: объект Vanguard.
     :param offset: смещение списка плагинов.
 
     :return: объект клавиатуры со списком плагинов.
@@ -739,11 +699,11 @@ def plugins_list(c: Cardinal, offset: int):
     return kb
 
 
-def edit_plugin(c: Cardinal, uuid: str, offset: int, ask_to_delete: bool = False):
+def edit_plugin(c: Vanguard, uuid: str, offset: int, ask_to_delete: bool = False):
     """
     Генерирует клавиатуру управления плагином.
 
-    :param c: объект кардинала.
+    :param c: объект Vanguard.
     :param uuid: UUID плагина.
     :param offset: смещение списка плагинов.
     :param ask_to_delete: вставить ли подтверждение удаления плагина?
@@ -772,7 +732,7 @@ def edit_plugin(c: Cardinal, uuid: str, offset: int, ask_to_delete: bool = False
 
 def links(language: None | str = None) -> K:
     return K().add(B(_("lnk_github", language=language),
-                     url="https://github.com/sidor0912/FunPayCardinal")) \
+                     url="https://github.com/okiner7/vanguard")) \
         .add(B(_("lnk_updates", language=language), url="https://t.me/fpc_updates")) \
         .add(B(_("mm_plugins", language=language), url="https://t.me/fpc_plugins")) \
         .add(B(_("lnk_chat", language=language), url="https://t.me/funpay_cardinal"))
