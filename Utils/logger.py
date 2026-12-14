@@ -2,6 +2,7 @@
 В данном модуле написаны форматтеры для логгера.
 """
 from colorama import Fore, Back, Style
+from copy import copy
 import logging.handlers
 import logging
 import atexit
@@ -70,17 +71,19 @@ class CLILoggerFormatter(logging.Formatter):
     Форматтер для вывода логов в консоль.
     """
     def __init__(self):
-        super(CLILoggerFormatter, self).__init__()
+        super().__init__()
+        self.formats = {
+            level: logging.Formatter(CLI_LOG_FORMAT.replace("$RESET", Style.RESET_ALL + color), CLI_TIME_FORMAT)
+            for level, color in LOG_COLORS.items()
+        }
 
     def format(self, record: logging.LogRecord) -> str:
-        msg = record.getMessage()
-        msg = add_colors(msg)
-        msg = msg.replace("$RESET", LOG_COLORS[record.levelno])
-        record.msg = msg
-        record.args = None
-        log_format = CLI_LOG_FORMAT.replace("$RESET", Style.RESET_ALL + LOG_COLORS[record.levelno])
-        formatter = logging.Formatter(log_format, CLI_TIME_FORMAT)
-        return formatter.format(record)
+        formatted = copy(record)
+        color = LOG_COLORS.get(record.levelno, Style.RESET_ALL)
+        formatted.msg = add_colors(record.getMessage()).replace("$RESET", color)
+        formatted.args = None
+        formatter = self.formats.get(record.levelno, self.formats[logging.INFO])
+        return formatter.format(formatted)
 
 
 class FileLoggerFormatter(logging.Formatter):
@@ -88,15 +91,13 @@ class FileLoggerFormatter(logging.Formatter):
     Форматтер для сохранения логов в файл.
     """
     def __init__(self):
-        super(FileLoggerFormatter, self).__init__()
+        super().__init__(FILE_LOG_FORMAT, FILE_TIME_FORMAT)
 
     def format(self, record: logging.LogRecord) -> str:
-        msg = record.getMessage()
-        msg = CLEAR_RE.sub("", msg)
-        record.msg = msg
-        record.args = None
-        formatter = logging.Formatter(FILE_LOG_FORMAT, FILE_TIME_FORMAT)
-        return formatter.format(record)
+        formatted = copy(record)
+        formatted.msg = CLEAR_RE.sub("", add_colors(record.getMessage()).replace("$RESET", ""))
+        formatted.args = None
+        return super().format(formatted)
 
 
 LOGGER_NAMES = ["main", "FunPayAPI", "Vanguard", "FPC", "TGBot"]
@@ -115,7 +116,7 @@ class _QueueHandler(logging.handlers.QueueHandler):
     внутри трейсбека.
     """
     def prepare(self, record: logging.LogRecord) -> logging.LogRecord:
-        return record
+        return copy(record)
 
 
 def configure_logging() -> logging.handlers.QueueListener:
@@ -157,6 +158,8 @@ def configure_logging() -> logging.handlers.QueueListener:
     telebot_logger = logging.getLogger("TeleBot")
     telebot_logger.setLevel(logging.ERROR)
     telebot_logger.propagate = False
+    for handler in telebot_logger.handlers[:]:
+        telebot_logger.removeHandler(handler)
     telebot_logger.addHandler(queue_handler)
 
     listener = logging.handlers.QueueListener(log_queue, cli_handler, file_handler, respect_handler_level=True)

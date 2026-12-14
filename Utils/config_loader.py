@@ -3,8 +3,10 @@
 """
 import configparser
 from configparser import ConfigParser, SectionProxy
-import codecs
 import os
+from pathlib import Path
+from stat import S_IMODE
+from tempfile import NamedTemporaryFile
 
 from Utils.exceptions import (ParamNotFoundError, EmptyValueError, ValueNotValidError, SectionNotFoundError,
                               ConfigParseError, ProductsFileNotFoundError, NoProductVarError,
@@ -25,7 +27,7 @@ def check_param(param_name: str, section: SectionProxy, valid_values: list[str |
     :return: Значение ключа, если ключ найден и его значение валидно. Если ключ не найден и
     raise_ex_if_not_exists == False - возвращает None. В любом другом случае возбуждает исключения.
     """
-    if param_name not in list(section.keys()):
+    if param_name not in section:
         if raise_if_not_exists:
             raise ParamNotFoundError(param_name)
         return None
@@ -43,7 +45,7 @@ def check_param(param_name: str, section: SectionProxy, valid_values: list[str |
     return value
 
 
-def create_config_obj(config_path: str) -> ConfigParser:
+def create_config_obj(config_path: str | Path) -> ConfigParser:
     """
     Создает объект конфига с нужными настройками.
 
@@ -53,18 +55,87 @@ def create_config_obj(config_path: str) -> ConfigParser:
     """
     config = ConfigParser(delimiters=(":",), interpolation=None)
     config.optionxform = str
-    config.read_file(codecs.open(config_path, "r", "utf8"))
+    with open(config_path, encoding="utf-8") as file:
+        config.read_file(file)
     return config
 
 
-def load_main_config(config_path: str):
-    """
-    Парсит и проверяет на правильность основной конфиг.
+def save_config(config: ConfigParser, file_path: str | Path) -> None:
+    """Записывает конфиг целиком, сохраняя прежний файл при ошибке."""
+    path = Path(file_path).resolve()
+    try:
+        original = path.stat()
+    except FileNotFoundError:
+        original = None
+    temporary = None
+    try:
+        with NamedTemporaryFile(mode="w", encoding="utf-8", dir=path.parent, delete=False) as file:
+            temporary = Path(file.name)
+            config.write(file)
+            file.flush()
+            if original is not None:
+                if os.geteuid() == 0:
+                    os.fchown(file.fileno(), original.st_uid, original.st_gid)
+                os.fchmod(file.fileno(), S_IMODE(original.st_mode))
+            os.fsync(file.fileno())
+        os.replace(temporary, path)
+    finally:
+        if temporary is not None:
+            temporary.unlink(missing_ok=True)
 
-    :param config_path: путь до основного конфига.
 
-    :return: спарсеный основной конфиг.
-    """
+_MAIN_DEFAULTS = {
+    "FunPay": {"oldMsgGetMode": "0", "keepSentMessagesUnread": "0", "locale": "ru"},
+    "Greetings": {"ignoreSystemMessages": "0", "greetingsCooldown": "2", "onlyNewChats": "0"},
+    "Telegram": {"blockLogin": "0", "proxy": ""},
+    "OrderConfirm": {"watermark": "1"},
+    "NewMessageView": {"showImageName": "1"},
+    "Other": {"language": "ru"},
+}
+
+
+def migrate_main_config(config: ConfigParser) -> bool:
+    """Применяет совместимые изменения к уже прочитанному конфигу."""
+    changed = False
+    for section_name, defaults in _MAIN_DEFAULTS.items():
+        section = config[section_name]
+        for name, value in defaults.items():
+            if name not in section:
+                section[name] = value
+                changed = True
+
+    if config.remove_option("Greetings", "cacheInitChats"):
+        changed = True
+
+    other = config["Other"]
+    if other["language"] == "eng":
+        other["language"] = "en"
+        changed = True
+    if "𝑪𝒂𝒓𝒅𝒊𝒏𝒂𝒍" in other.get("watermark", ""):
+        other["watermark"] = "🐦"
+        changed = True
+
+    telegram = config["Telegram"]
+    if "secretKeyHash" not in telegram and telegram.get("secretKey"):
+        telegram["secretKeyHash"] = hash_password(telegram.pop("secretKey"))
+        changed = True
+
+    proxy = config["Proxy"]
+    if "proxy" not in proxy:
+        host = proxy.get("ip", "")
+        port = proxy.get("port", "")
+        proxy["proxy"] = build_proxy(None, proxy.get("login", ""), proxy.get("password", ""), host, port) if (
+            host and port
+        ) else ""
+        for name in ("login", "password", "ip", "port"):
+            config.remove_option("Proxy", name)
+        changed = True
+    return changed
+
+
+def load_main_config(config_path: str | Path, *, persist_migrations: bool = False) -> ConfigParser:
+    """Проверяет основной конфиг и при необходимости сохраняет проверенную миграцию."""
+    config_path = os.fspath(config_path)
     config = create_config_obj(config_path)
     values = {
         "FunPay": {
@@ -148,112 +219,23 @@ def load_main_config(config_path: str):
     }
 
     for section_name in values:
-        if section_name not in config.sections():
+        if section_name not in config:
             raise ConfigParseError(config_path, section_name, SectionNotFoundError())
 
-        # UPDATE
-        if section_name == "Greetings" and "cacheInitChats" in config[section_name]:
-            config.remove_option(section_name, "cacheInitChats")
-            with open("configs/_main.cfg", "w", encoding="utf-8") as f:
-                config.write(f)
-        # END OF UPDATE
-
-        for param_name in values[section_name]:
-
-            # UPDATE
-            if section_name == "FunPay" and param_name == "oldMsgGetMode" and param_name not in config[section_name]:
-                config.set("FunPay", "oldMsgGetMode", "0")
-                with open("configs/_main.cfg", "w", encoding="utf-8") as f:
-                    config.write(f)
-            elif section_name == "Greetings" and param_name == "ignoreSystemMessages" and param_name not in config[
-                section_name]:
-                config.set("Greetings", "ignoreSystemMessages", "0")
-                with open("configs/_main.cfg", "w", encoding="utf-8") as f:
-                    config.write(f)
-            elif section_name == "Other" and param_name == "language" and param_name not in config[section_name]:
-                config.set("Other", "language", "ru")
-                with open("configs/_main.cfg", "w", encoding="utf-8") as f:
-                    config.write(f)
-            elif section_name == "Other" and param_name == "language" and config[section_name][param_name] == "eng":
-                config.set("Other", "language", "en")
-                with open("configs/_main.cfg", "w", encoding="utf-8") as f:
-                    config.write(f)
-            elif section_name == "Greetings" and param_name == "greetingsCooldown" and param_name not in config[
-                section_name]:
-                config.set("Greetings", "greetingsCooldown", "2")
-                with open("configs/_main.cfg", "w", encoding="utf-8") as f:
-                    config.write(f)
-            elif section_name == "OrderConfirm" and param_name == "watermark" and param_name not in config[
-                section_name]:
-                config.set("OrderConfirm", "watermark", "1")
-                with open("configs/_main.cfg", "w", encoding="utf-8") as f:
-                    config.write(f)
-            elif section_name == "FunPay" and param_name == "keepSentMessagesUnread" and \
-                    param_name not in config[section_name]:
-                config.set("FunPay", "keepSentMessagesUnread", "0")
-                with open("configs/_main.cfg", "w", encoding="utf-8") as f:
-                    config.write(f)
-            elif section_name == "NewMessageView" and param_name == "showImageName" and \
-                    param_name not in config[section_name]:
-                config.set("NewMessageView", "showImageName", "1")
-                with open("configs/_main.cfg", "w", encoding="utf-8") as f:
-                    config.write(f)
-            elif section_name == "Telegram" and param_name == "blockLogin" and \
-                    param_name not in config[section_name]:
-                config.set("Telegram", "blockLogin", "0")
-                with open("configs/_main.cfg", "w", encoding="utf-8") as f:
-                    config.write(f)
-            elif section_name == "Telegram" and param_name == "secretKeyHash" and \
-                    param_name not in config[section_name]:
-                config.set(section_name, "secretKeyHash", hash_password(config[section_name]["secretKey"]))
-                config.remove_option(section_name, "secretKey")
-                with open("configs/_main.cfg", "w", encoding="utf-8") as f:
-                    config.write(f)
-            elif section_name == "FunPay" and param_name == "locale" and \
-                    param_name not in config[section_name]:
-                config.set(section_name, "locale", "ru")
-                with open("configs/_main.cfg", "w", encoding="utf-8") as f:
-                    config.write(f)
-            elif section_name == "Other" and param_name == "watermark" and \
-                    param_name in config[section_name] and "𝑪𝒂𝒓𝒅𝒊𝒏𝒂𝒍" in config[section_name][param_name]:
-                config.set(section_name, param_name, "🐦")
-                with open("configs/_main.cfg", "w", encoding="utf-8") as f:
-                    config.write(f)
-            elif section_name == "Greetings" and param_name == "onlyNewChats" and param_name not in config[
-                section_name]:
-                config.set("Greetings", "onlyNewChats", "0")
-                with open("configs/_main.cfg", "w", encoding="utf-8") as f:
-                    config.write(f)
-            elif section_name == "Proxy" and param_name == "proxy" and param_name not in config[section_name]:
-                if config["Proxy"]["ip"] and config["Proxy"]["port"]:
-                    config.set("Proxy", "proxy", "")
-                else:
-                    config.set("Proxy", "proxy", build_proxy(None, config["Proxy"]["login"],
-                                                             config["Proxy"]["password"], config["Proxy"]["ip"],
-                                                             config["Proxy"]["port"]))
-                config.remove_option(section_name, "login")
-                config.remove_option(section_name, "password")
-                config.remove_option(section_name, "ip")
-                config.remove_option(section_name, "port")
-                with open("configs/_main.cfg", "w", encoding="utf-8") as f:
-                    config.write(f)
-            elif section_name == "Telegram" and param_name == "proxy" and param_name not in config[section_name]:
-                config.set("Telegram", "proxy", "")
-                with open("configs/_main.cfg", "w", encoding="utf-8") as f:
-                    config.write(f)
-
-            # END OF UPDATE
-
+    changed = migrate_main_config(config)
+    for section_name, rules in values.items():
+        for param_name, allowed in rules.items():
+            if allowed == "any":
+                allowed = None
+            elif allowed == "any+empty":
+                allowed = [None]
             try:
-                if values[section_name][param_name] == "any":
-                    check_param(param_name, config[section_name])
-                elif values[section_name][param_name] == "any+empty":
-                    check_param(param_name, config[section_name], valid_values=[None])
-                else:
-                    check_param(param_name, config[section_name], valid_values=values[section_name][param_name])
-            except (ParamNotFoundError, EmptyValueError, ValueNotValidError) as e:
-                raise ConfigParseError(config_path, section_name, e)
+                check_param(param_name, config[section_name], valid_values=allowed)
+            except (ParamNotFoundError, EmptyValueError, ValueNotValidError) as error:
+                raise ConfigParseError(config_path, section_name, error) from error
 
+    if changed and persist_migrations:
+        save_config(config, config_path)
     return config
 
 

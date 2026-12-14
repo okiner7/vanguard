@@ -3,6 +3,8 @@
 """
 
 from __future__ import annotations
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from typing import TYPE_CHECKING, Literal
 
 if TYPE_CHECKING:
@@ -142,12 +144,13 @@ def init_uploader(vanguard: Vanguard):
         tg.clear_state(m.chat.id, m.from_user.id, True)
         if not check_file(tg, m, type_="cfg"):
             return
-        if not download_file(tg, m, "temp_main.cfg"):
-            return
-
-        bot.send_message(m.chat.id, "🔁 Проверяю валидность файла...")
         try:
-            new_config = cfg_loader.load_main_config("storage/cache/temp_main.cfg")
+            with TemporaryDirectory(dir="storage/cache") as directory:
+                if not download_file(tg, m, "_main.cfg", custom_path=directory):
+                    return
+                bot.send_message(m.chat.id, "🔁 Проверяю валидность файла...")
+                new_config = cfg_loader.load_main_config(Path(directory) / "_main.cfg")
+                vanguard.save_config(new_config, "configs/_main.cfg")
         except excs.ConfigParseError as e:
             bot.send_message(m.chat.id, f"❌ Произошла ошибка при обработке основного конфига: "
                                         f"<code>{utils.escape(str(e))}</code>")
@@ -157,12 +160,11 @@ def init_uploader(vanguard: Vanguard):
                              "Произошла ошибка при расшифровке <code>UTF-8</code>. Убедитесь, что кодировка "
                              "файла = <code>UTF-8</code>, а формат конца строк = <code>LF</code>.")
             return
-        except:
-            bot.send_message(m.chat.id, "❌ Произошла ошибка при проверке конфига автовыдачи.")
-            logger.debug("TRACEBACK", exc_info=True)
+        except Exception:
+            bot.send_message(m.chat.id, "❌ Не удалось проверить или сохранить основной конфиг.")
+            logger.exception("Ошибка при загрузке основного конфига")
             return
 
-        vanguard.save_config(new_config, "configs/_main.cfg")
         logger.info(f"Пользователь $MAGENTA@{m.from_user.username} (id: {m.from_user.id})$RESET "
                     f"загрузил в бота основной конфиг.")
         bot.send_message(m.chat.id, "✅ Основной конфиг успешно загружен. \n"

@@ -2,14 +2,14 @@
 В данном модуле написана подпрограмма первичной настройки Vanguard.
 """
 
-import os
 from configparser import ConfigParser
-import time
-import telebot
-from colorama import Fore, Style
-from Utils.vanguard_tools import validate_proxy, hash_password, build_proxy, check_proxy
+from getpass import getpass
 
-# locale#locale#locale
+import telebot
+
+from Utils.config_loader import save_config
+from Utils.vanguard_tools import build_proxy, check_proxy, hash_password, validate_proxy
+
 default_config = {
     "FunPay": {
         "golden_key": "",
@@ -90,157 +90,83 @@ default_config = {
 }
 
 
-def create_configs():
-    if not os.path.exists("configs/auto_response.cfg"):
-        with open("configs/auto_response.cfg", "w", encoding="utf-8"):
-            ...
-
-    if not os.path.exists("configs/auto_delivery.cfg"):
-        with open("configs/auto_delivery.cfg", "w", encoding="utf-8"):
-            ...
-
-
-def create_config_obj(settings) -> ConfigParser:
-    """
-    Создает объект конфига с нужными настройками.
-
-    :param settings: dict настроек.
-
-    :return: объект конфига.
-    """
+def create_config_obj(settings: dict) -> ConfigParser:
     config = ConfigParser(delimiters=(":",), interpolation=None)
     config.optionxform = str
     config.read_dict(settings)
     return config
 
 
-def contains_russian(text: str) -> bool:
-    for char in text:
-        if 'А' <= char <= 'я' or char in 'Ёё':
-            return True
-    return False
-
-def input_proxy(set_telebot_proxy: bool = False) -> str | None:
-    while True:
-        proxy_input = input(f"{Fore.MAGENTA}{Style.BRIGHT}└───> {Style.RESET_ALL}").strip()
-
-        if not proxy_input:
-            if set_telebot_proxy:
-                telebot.apihelper.proxy = None
-            return None
-
+def input_proxy(service: str) -> str:
+    prompt = f"Прокси для {service} в формате scheme://login:password@ip:port или ip:port (Enter — пропустить): "
+    while address := getpass(prompt).strip():
         try:
-            scheme, login, password, ip, port = validate_proxy(proxy_input)
-            proxy = build_proxy(scheme, login, password, ip, port)
+            proxy = build_proxy(*validate_proxy(address))
+            if check_proxy({"http": proxy, "https": proxy}):
+                return proxy
+        except ValueError:
+            pass
+        print("Прокси не прошёл проверку. Проверь адрес и реквизиты.")
+    return ""
 
-            if not check_proxy({"http": proxy, "https": proxy}):
-                print("\nНевалидные прокси. Попробуй еще раз!")
-                continue
 
-            if set_telebot_proxy:
-                telebot.apihelper.proxy = {"http": proxy, "https": proxy}
-
-            return proxy
-
-        except Exception as ex:
-            print(f"\nНеверный формат прокси: {ex}. Попробуй еще раз!")
-
-def first_setup():
-    config = create_config_obj(default_config)
-    sleep_time = 1
-
-    print(f"{Fore.CYAN}{Style.BRIGHT}Привет! {Fore.RED}(`-`)/{Style.RESET_ALL}")
-    time.sleep(sleep_time)
-
-    print(f"\n{Fore.CYAN}{Style.BRIGHT}Не могу найти основной конфиг... {Fore.RED}(-_-;). . .{Style.RESET_ALL}")
-    time.sleep(sleep_time)
-
-    print(f"\n{Fore.CYAN}{Style.BRIGHT}Давай ка проведем первичную настройку! {Fore.RED}°++°{Style.RESET_ALL}")
-    time.sleep(sleep_time)
-
+def input_telegram_token() -> str:
     while True:
-        print(f"\n{Fore.MAGENTA}{Style.BRIGHT}┌── {Fore.CYAN}"
-              f"Для начала введи токен (golden_key) твоего FunPay аккаунта (посмотреть его можно в расширении EditThisCookie) {Fore.RED}(._.){Style.RESET_ALL}")
-        golden_key = input(f"{Fore.MAGENTA}{Style.BRIGHT}└───> {Style.RESET_ALL}").strip()
-        if len(golden_key) != 32:
-            print(
-                f"\n{Fore.CYAN}{Style.BRIGHT}Неверный формат токена. Попробуй еще раз! {Fore.RED}\(!!˚0˚)/{Style.RESET_ALL}")
+        token = getpass("API-токен Telegram-бота от @BotFather: ").strip()
+        bot_id, separator, secret = token.partition(":")
+        if not (bot_id.isascii() and bot_id.isdecimal() and separator and secret):
+            print("Неправильный формат токена Telegram.")
             continue
-        config.set("FunPay", "golden_key", golden_key)
-        break
-
-    while True:
-        print(f"\n{Fore.MAGENTA}{Style.BRIGHT}┌── {Fore.CYAN}"
-              f"Если хочешь, ты можешь указать свой User-agent (введи в Google \"my user agent\"). Или можешь просто нажать Enter. "
-              f"{Fore.RED}¯\(°_o)/¯{Style.RESET_ALL}")
-        user_agent = input(f"{Fore.MAGENTA}{Style.BRIGHT}└───> {Style.RESET_ALL}").strip()
-        if contains_russian(user_agent):
-            print(
-                f"\n{Fore.CYAN}{Style.BRIGHT}Ты не знаешь, что такое Google? {Fore.RED}\(!!˚0˚)/{Style.RESET_ALL}")
-            continue
-        if user_agent:
-            config.set("FunPay", "user_agent", user_agent)
-        break
-
-    print(f"\n{Fore.MAGENTA}{Style.BRIGHT}┌── {Fore.CYAN}" f"Если хочешь использовать IPv4 прокси ДЛЯ ДОСТУПА К TELEGRAM"
-          f" – укажи их в формате scheme://login:password@ip:port, login:password@ip:port или ip:port."
-          f" Если ты не знаешь, " f"что это такое или они тебе не нужны - просто нажми Enter. " 
-          f"{Fore.RED}(* ^ ω ^){Style.RESET_ALL}")
-    proxy = input_proxy(set_telebot_proxy=True)
-
-    if proxy:
-        config.set("Telegram", "proxy", proxy)
-
-
-    while True:
-        print(
-            f"\n{Fore.MAGENTA}{Style.BRIGHT}┌── {Fore.CYAN}Введи API-токен Telegram-бота (получить его можно у @BotFather). "
-            f"{Fore.RED}(._.){Style.RESET_ALL}")
-        token = input(f"{Fore.MAGENTA}{Style.BRIGHT}└───> {Style.RESET_ALL}").strip()
         try:
-            if not token or not token.split(":")[0].isdigit():
-                raise Exception("Неправильный формат токена")
             telebot.TeleBot(token).get_me()
-        except Exception as ex:
-            s = ""
-            if str(ex):
-                s = f" ({str(ex)})"
-            print(f"\n{Fore.CYAN}{Style.BRIGHT}Попробуй еще раз!{s} {Fore.RED}\(!!˚0˚)/{Style.RESET_ALL}")
-            continue
-        break
+        except telebot.apihelper.ApiTelegramException as error:
+            print(f"Telegram отклонил запрос (код {error.error_code}). Проверь токен.")
+        except (telebot.apihelper.ApiException, OSError):
+            print("Не удалось подключиться к Telegram. Проверь сеть или прокси.")
+        else:
+            return token
+
+
+def input_password() -> str:
+    while True:
+        password = getpass("Пароль для панели бота: ").strip()
+        if (
+            len(password) >= 8 and len(password.encode("utf-8")) <= 72
+            and any(char.islower() for char in password)
+            and any(char.isupper() for char in password)
+            and any(char.isdigit() for char in password)
+        ):
+            return password
+        print("Нужно от 8 символов до 72 байт, заглавная и строчная буквы и цифра.")
+
+
+def first_setup() -> None:
+    config = create_config_obj(default_config)
+    print("Первичная настройка Vanguard.")
 
     while True:
-        print(
-            f"\n{Fore.MAGENTA}{Style.BRIGHT}┌── {Fore.CYAN}Придумай пароль (его потребует Telegram-бот). Пароль должен содержать более 8 символов, заглавные, строчные буквы и хотя бы одну цифру "
-            f" {Fore.RED}ᴖ̮ ̮ᴖ{Style.RESET_ALL}")
-        password = input(f"{Fore.MAGENTA}{Style.BRIGHT}└───> {Style.RESET_ALL}").strip()
-        if len(password) < 8 or password.lower() == password or password.upper() == password or not any(
-                [i.isdigit() for i in password]):
-            print(
-                f"\n{Fore.CYAN}{Style.BRIGHT}Это плохой пароль. Попробуй еще раз! {Fore.RED}\(!!˚0˚)/{Style.RESET_ALL}")
-            continue
-        break
+        golden_key = getpass("golden_key аккаунта FunPay: ").strip()
+        if len(golden_key) == 32:
+            break
+        print("golden_key должен содержать 32 символа.")
+    config["FunPay"]["golden_key"] = golden_key
 
-    config.set("Telegram", "enabled", "1")
-    config.set("Telegram", "token", token)
-    config.set("Telegram", "secretKeyHash", hash_password(password))
+    user_agent = input("User-Agent для FunPay (Enter — по умолчанию): ").strip()
+    if user_agent:
+        config["FunPay"]["user_agent"] = user_agent
 
-    print(
-        f"\n{Fore.MAGENTA}{Style.BRIGHT}┌── {Fore.CYAN}" f"Если хочешь использовать IPv4 прокси ДЛЯ ДОСТУПА К FUNPAY"
-        f" – укажи их в формате scheme://login:password@ip:port, login:password@ip:port или ip:port."
-        f" Если ты не знаешь, " f"что это такое или они тебе не нужны - просто нажми Enter. "
-        f"{Fore.RED}(* ^ ω ^){Style.RESET_ALL}")
-    proxy = input_proxy(set_telebot_proxy=True)
+    telegram_proxy = input_proxy("Telegram")
+    telebot.apihelper.proxy = {"http": telegram_proxy, "https": telegram_proxy} if telegram_proxy else None
+    config["Telegram"].update({
+        "enabled": "1",
+        "token": input_telegram_token(),
+        "secretKeyHash": hash_password(input_password()),
+        "proxy": telegram_proxy,
+    })
 
-    if proxy:
-        config.set("Proxy", "proxy", proxy)
-        config.set("Proxy", "enable", "1")
-        config.set("Proxy", "check", "1")
+    funpay_proxy = input_proxy("FunPay")
+    if funpay_proxy:
+        config["Proxy"].update({"proxy": funpay_proxy, "enable": "1", "check": "1"})
 
-    print(f"\n{Fore.CYAN}{Style.BRIGHT}Готово! Сейчас я сохраню конфиг и завершу программу! "
-          f"{Fore.RED}ʘ>ʘ{Style.RESET_ALL}")
-    print(f"{Fore.CYAN}{Style.BRIGHT}Выполни docker compose up -d и напиши своему Telegram-боту. "
-          f"Все остальное ты сможешь настроить через него. {Fore.RED}ʕ•ᴥ•ʔ{Style.RESET_ALL}")
-    with open("configs/_main.cfg", "w", encoding="utf-8") as f:
-        config.write(f)
-    time.sleep(10)
+    save_config(config, "configs/_main.cfg")
+    print("Настройки сохранены. Выполни docker compose up -d и напиши своему Telegram-боту.")

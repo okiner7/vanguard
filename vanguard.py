@@ -3,6 +3,7 @@ from typing import TYPE_CHECKING, Callable
 
 from FunPayAPI import types
 from FunPayAPI.common.enums import SubCategoryTypes
+from Utils.config_loader import save_config
 from Utils.vanguard_tools import validate_proxy, build_proxy
 
 if TYPE_CHECKING:
@@ -11,10 +12,10 @@ if TYPE_CHECKING:
 from tg_bot import auto_response_cp, config_loader_cp, auto_delivery_cp, templates_cp, plugins_cp, file_uploader, \
     authorized_users_cp, proxy_cp, default_cp
 from types import ModuleType
+from pathlib import Path
 import Utils.exceptions
 from uuid import UUID
 import importlib.util
-import configparser
 import itertools
 import requests
 import datetime
@@ -936,15 +937,14 @@ class Vanguard(object):
             self.runner.by_bot_ids = {}
 
     @staticmethod
-    def save_config(config: configparser.ConfigParser, file_path: str) -> None:
+    def save_config(config: ConfigParser, file_path: str) -> None:
         """
         Сохраняет конфиг в указанный файл.
 
         :param config: объект конфига.
         :param file_path: путь до файла, в который нужно сохранить конфиг.
         """
-        with open(file_path, "w", encoding="utf-8") as f:
-            config.write(f)
+        save_config(config, file_path)
 
     # Загрузка плагинов
     @staticmethod
@@ -953,6 +953,8 @@ class Vanguard(object):
         Проверяет, является ли UUID плагина валидным.
         :param uuid: UUID4.
         """
+        if not isinstance(uuid, str):
+            return False
         try:
             uuid_obj = UUID(uuid, version=4)
         except ValueError:
@@ -968,12 +970,7 @@ class Vanguard(object):
         """
         with open(f"plugins/{file}", "r", encoding="utf-8") as f:
             line = f.readline()
-        if line.startswith("#"):
-            line = line.replace("\n", "")
-            args = line.split()
-            if "noplug" in args:
-                return False
-        return True
+        return not (line.startswith("#") and "noplug" in line.split())
 
     @staticmethod
     def load_plugin(from_file: str) -> tuple:
@@ -983,41 +980,53 @@ class Vanguard(object):
 
         :return: плагин, поля плагина.
         """
-        spec = importlib.util.spec_from_file_location(f"plugins.{from_file[:-3]}", f"plugins/{from_file}")
+        path = Path("plugins") / from_file
+        module_name = f"plugins.{path.stem}"
+        spec = importlib.util.spec_from_file_location(module_name, path)
+        if spec is None or spec.loader is None:
+            raise ImportError(f"Не удалось загрузить {path}")
+
         plugin = importlib.util.module_from_spec(spec)
-        sys.modules[f"plugins.{from_file[:-3]}"] = plugin
-        spec.loader.exec_module(plugin)
-
-        fields = ["NAME", "VERSION", "DESCRIPTION", "CREDITS", "SETTINGS_PAGE", "UUID", "BIND_TO_DELETE"]
-        result = {}
-
-        for i in fields:
-            try:
-                value = getattr(plugin, i)
-            except AttributeError:
-                raise Utils.exceptions.FieldNotExistsError(i, from_file)
-            result[i] = value
+        previous = sys.modules.get(module_name)
+        sys.modules[module_name] = plugin
+        try:
+            spec.loader.exec_module(plugin)
+            fields = ("NAME", "VERSION", "DESCRIPTION", "CREDITS", "SETTINGS_PAGE", "UUID", "BIND_TO_DELETE")
+            result = {}
+            for name in fields:
+                try:
+                    result[name] = getattr(plugin, name)
+                except AttributeError as error:
+                    raise Utils.exceptions.FieldNotExistsError(name, from_file) from error
+        except BaseException:
+            if previous is None:
+                sys.modules.pop(module_name, None)
+            else:
+                sys.modules[module_name] = previous
+            raise
         return plugin, result
 
     def load_plugins(self):
         """
         Импортирует все плагины из папки plugins.
         """
-        if not os.path.exists("plugins"):
+        directory = Path("plugins")
+        if not directory.is_dir():
             logger.warning(_("crd_no_plugins_folder"))
             return
-        plugins = [file for file in os.listdir("plugins") if file.endswith(".py")]
+        plugins = sorted(path.name for path in directory.glob("*.py") if path.is_file())
         if not plugins:
             logger.info(_("crd_no_plugins"))
             return
 
-        sys.path.append("plugins")
+        if "plugins" not in sys.path:
+            sys.path.append("plugins")
         for file in plugins:
             try:
                 if not self.is_plugin(file):
                     continue
                 plugin, data = self.load_plugin(file)
-            except:
+            except (Exception, SystemExit):
                 logger.error(_("crd_plugin_load_err", file))
                 logger.debug("TRACEBACK", exc_info=True)
                 continue
@@ -1044,13 +1053,13 @@ class Vanguard(object):
         :param plugin: модуль (плагин).
         :param uuid: UUID плагина (None для встроенных хэндлеров).
         """
-        for name in self.handler_bind_var_names:
-            try:
-                functions = getattr(plugin, name)
-            except AttributeError:
-                continue
+        bindings = {name: tuple(getattr(plugin, name, ())) for name in self.handler_bind_var_names}
+        for functions in bindings.values():
             for func in functions:
+                if not callable(func):
+                    raise TypeError("Обработчик плагина должен быть функцией")
                 func.plugin_uuid = uuid
+        for name, functions in bindings.items():
             self.handler_bind_var_names[name].extend(functions)
         logger.info(_("crd_handlers_registered", plugin.__name__))
 
@@ -1062,7 +1071,7 @@ class Vanguard(object):
             plugin = self.plugins[i].plugin
             try:
                 self.add_handlers_from_plugin(plugin, i)
-            except:
+            except Exception:
                 logger.error(_("crd_plugin_handlers_err", self.plugins[i].name))
                 logger.debug("TRACEBACK", exc_info=True)
                 self.plugins[i].enabled = False
